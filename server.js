@@ -5,7 +5,8 @@ const fs = require('fs');
 const net = require('net');
 const path = require('path');
 const express = require('express');
-const Database = require('better-sqlite3');
+// Databaze zabudovana v Node: na telefonu se nic nepreklada.
+const { DatabaseSync } = require('node:sqlite');
 const multer = require('multer');
 const { decodeStyle, extractToken } = require('./lib/sharecode');
 const SEEDS = require('./seed/styles.json');
@@ -24,10 +25,23 @@ const MAX_IMAGES_PER_USER = 20;
 const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
-const db = new Database(path.join(DATA_DIR, 'gallery.db'));
-db.pragma('journal_mode = WAL');
-db.pragma('synchronous = NORMAL');
-db.pragma('foreign_keys = ON');
+const db = new DatabaseSync(path.join(DATA_DIR, 'gallery.db'));
+db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
+
+/** Obali funkci transakci: chyba vsechny zmeny vrati. */
+function transaction(fn) {
+  return function () {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const result = fn.apply(this, arguments);
+      db.exec('COMMIT');
+      return result;
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
+  };
+}
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS users (
@@ -271,7 +285,7 @@ async function officialUserId() {
 async function syncSeeds() {
   const userId = await officialUserId();
   const marks = OLD_DEMO_USERS.map(function () { return '?'; }).join(',');
-  db.transaction(function () {
+  transaction(function () {
     SEEDS.forEach(function (seed, index) {
       const style = decodeStyle(seed.code);
       if (!style) throw new Error('Seed nejde precist: ' + seed.title);
@@ -487,7 +501,7 @@ app.post('/api/recover', async function (req, res, next) {
   const newRecovery = randomString(23);
   const newPasswordHash = await hashSecret(password);
   const newRecoveryHash = await hashSecret(newRecovery);
-  db.transaction(function () {
+  transaction(function () {
     db.prepare('UPDATE users SET password_hash = ?, recovery_code_hash = ? WHERE id = ?')
       .run(newPasswordHash, newRecoveryHash, user.id);
     db.prepare('DELETE FROM sessions WHERE user_id = ?').run(user.id);
@@ -663,7 +677,7 @@ app.post('/api/keyboards/:id/star', requireUser, function (req, res) {
 
   const ipHash = hashIp(clientIp(req));
 
-  const toggle = db.transaction(function () {
+  const toggle = transaction(function () {
     const existing = db.prepare('SELECT id FROM stars WHERE keyboard_id = ? AND user_id = ?')
       .get(id, req.user.id);
 
