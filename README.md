@@ -1,0 +1,25 @@
+# Galerie Tomovnice
+
+Webová galerie vzhledů offline klávesnice Tomovnice pro Android.
+
+- Náhledy se kreslí přímo ze sdílecího kódu `FAZT1-…` (barvy, písma, obrysy, nápovědy).
+- Ukázka psaní tahem se stopou a efektem po tahu podle daného vzhledu. Jde o přiblížení, ne o přesnou kopii aplikace.
+- Připravené styly: Black&white, No way!, We cute, Go for it!, Night, Easy.
+- Účet bez e-mailu, hvězdičky, vlastní příspěvky.
+
+Veřejná adresa: zatím není nasazeno.
+
+## Spuštění
+
+```
+npm ci
+npm test
+npm start
+```
+
+Server běží na `http://localhost:3000`. Nasazení na telefon: [README-HOMEDROID.md](README-HOMEDROID.md).
+
+## Písma
+
+Licence písem použitých v náhledech: [public/fonts/LICENSES.txt](public/fonts/LICENSES.txt).
+Písma Matcha Block a Super Bopstar web neobsahuje, náhled je nahradí systémovým.

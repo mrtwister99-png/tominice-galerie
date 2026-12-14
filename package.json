@@ -1,0 +1,20 @@
+{
+  "name": "tomovnice-gallery",
+  "version": "1.0.0",
+  "private": true,
+  "description": "TOMOVNICE GALLERY - public gallery of custom keyboard themes for the Tomovnice Android keyboard",
+  "main": "server.js",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node scripts/check.js",
+    "build": "npm install"
+  },
+  "dependencies": {
+    "better-sqlite3": "^11.7.0",
+    "express": "^4.21.2",
+    "multer": "^2.0.2"
+  }
+}

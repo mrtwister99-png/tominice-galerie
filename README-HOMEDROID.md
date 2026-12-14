@@ -1,0 +1,68 @@
+# Galerie Tomovnice – nasazení v Homedroidu (telefon Poco)
+
+Postup vychází z dokumentace Homedroidu. Na telefonu zatím **není vyzkoušený**, názvy položek se můžou lišit.
+
+## 1. Telefon, aby server neusínal (HyperOS)
+
+- Nastavení → Aplikace → Spravovat aplikace → Homedroid → Spořič baterie → **Bez omezení**.
+- Tamtéž zapnout **Automatické spouštění**.
+- V přehledu spuštěných aplikací kartu Homedroidu podržet a **zamknout**.
+- Telefon nechat na nabíječce.
+
+## 2. Homedroid
+
+1. V aplikaci **Start server**, opsat si adresu dashboardu a heslo.
+2. Na počítači ve stejné Wi-Fi otevřít `http://<IP-telefonu>:8800`.
+
+## 3. Nasazení z GitHubu
+
+Deployments → New deployment → From Git:
+
+| Pole | Hodnota |
+| --- | --- |
+| Name | `tominice-galerie` |
+| Port | `3000` |
+| Repository URL | `https://github.com/mrtwister99-png/tominice-galerie.git` |
+| Branch | `main` |
+| Runtime | Node.js |
+| Build command | `npm ci --omit=dev` |
+| Start command | `npm start` |
+| Proměnné | `NODE_ENV=production` |
+
+Kontrola ve Wi-Fi: `http://<IP-telefonu>:3000/api/health` vrátí `{"ok":true}` a `http://<IP-telefonu>:3000` ukáže šest stylů.
+
+Když build spadne na `better-sqlite3`: v Homedroidu otevřít terminál (Alpine), spustit `apk add python3 make g++` a dát **Redeploy**.
+
+## 4. Veřejná adresa (Cloudflare Tunnel)
+
+Pro stálou adresu je potřeba **vlastní doména**.
+
+1. Založit účet na Cloudflare, přidat doménu a u registrátora přepnout nameservery.
+2. V Homedroidu modul **Cloudflare Tunnel**: přihlásit tunel a přidat hostname, například `galerie.tvojedomena.cz`, se službou `http://localhost:8080`.
+3. **Domains → Add domain** → stejný hostname → Send visitors to `tominice-galerie` → **Verify**.
+4. V Cloudflare zapnout **Always Use HTTPS**.
+
+Port `8800` (dashboard) do tunelu nikdy nedávat.
+
+Bez domény jde adresu jen vyzkoušet: `cloudflared tunnel --url http://localhost:3000` dá náhodnou adresu, která se po restartu změní.
+
+## 5. Ověřit, že data přežijí nové nasazení
+
+Přidat v galerii hvězdičku, dát **Redeploy** a podívat se, jestli zůstala. Když ne, nastavit proměnnou `GALLERY_DATA_DIR` na složku mimo složku nasazení.
+
+Data: `gallery.db` (při záloze i `-wal` a `-shm`), `uploads/`, `secret.txt`.
+
+## Proměnné prostředí
+
+| Proměnná | Význam | Výchozí |
+| --- | --- | --- |
+| `PORT` | port serveru | `3000` |
+| `HOST` | rozhraní | `0.0.0.0` |
+| `GALLERY_DATA_DIR` | databáze a obrázky | `./data` |
+| `GALLERY_HOST` | veřejný hostname, pokud zápisy končí chybou „Požadavek z cizí stránky“ | – |
+| `GALLERY_IP_SALT` | sůl pro hash IP adres | vygeneruje se do `secret.txt` |
+
+## Účet a obnova hesla
+
+E-mail se nepoužívá. Obnova hesla je jen přes 23znakový kód, který se ukáže při registraci.
+Připravené styly patří účtu `tomovnice`, do kterého se nedá přihlásit.

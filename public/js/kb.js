@@ -1,0 +1,503 @@
+'use strict';
+
+/*
+ * Vykresleni klavesnice Tomovnice z dekodovaneho vzhledu (canvas).
+ * Predlohy v aplikaci: Settings.kt (Theme), KeyboardDrawKey.kt, KeyboardHints.kt, layout.rs.
+ * Rozmery se pocitaji v dp na sirce telefonu 393 dp a teprve pak se zvetsi na platno.
+ */
+
+(function () {
+  const TK = window.TK = {};
+  const W = 393;
+  const RAINBOW = ['#FF3B30', '#FF9500', '#FFCC00', '#34C759', '#32ADE6', '#007AFF', '#AF52DE'];
+  const SYSTEM_FONT = 'Roboto, "Segoe UI", system-ui, sans-serif';
+
+  const DEFAULTS = {
+    theme: 'custom', accent_color: '#1C70FF', custom_background: '#111113', custom_key: '', custom_text: '#F4F4F5',
+    key_height_dp: 53, bar_height_dp: 44, key_width_dp: 38, key_radius_dp: 10, key_text_percent: 123, key_gap_dp: 5,
+    row_gap_dp: 10, key_font: 'system', trail_width_dp: 5, trail_length_percent: 100, key_label_x: 0.5,
+    key_label_y: 0.5, key_hint_x: 1, key_hint_y: 0, hint_percent: 120, hint_color: '', label_weight: 600,
+    digit_weight: 500, key_hints: true, key_shadow: false, swipe_trail: true, glow_color: '#4D8FFF',
+    glow_color2: '', glow_style: 'neon', trail_style: 'line', trail_color: '', trail_color2: '', trail_extra: 'none',
+    trail_lift: false, number_divider: true, show_number_row: true, language: 'cs+en', layout: 'qwertz',
+    macro_key: 'right', label_locks: {}, hint_locks: {}, row_offsets: [], row_locks: []
+  };
+
+  /* ----------------------------------------------------------------- barvy */
+
+  function rgb(hex) {
+    const m = /^#([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(hex || '');
+    if (!m) return null;
+    // Android zapisuje pruhlednost na zacatek (#AARRGGBB).
+    const body = m[2] ? hex.slice(3) : m[1];
+    const n = parseInt(body, 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+  function css(c, a) {
+    return 'rgba(' + Math.round(c[0]) + ',' + Math.round(c[1]) + ',' + Math.round(c[2]) + ',' + (a === undefined ? 1 : a) + ')';
+  }
+  function mix(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
+  function lum(c) { return (0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]) / 255; }
+  function col(value, fallback) { return rgb(value) || fallback || null; }
+  function contrast(a, b) {
+    function rel(c) {
+      const l = c.map(function (v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+      return 0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2];
+    }
+    const x = rel(a), y = rel(b);
+    return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+  }
+  const WHITE = [255, 255, 255], BLACK = [0, 0, 0], INK = [17, 17, 19];
+
+  function theme(s) {
+    let bg = col(s.custom_background, INK), text = col(s.custom_text, [244, 244, 245]), key = null, special = null;
+    if (s.theme === 'light') { bg = rgb('#E6E8EC'); key = WHITE; text = rgb('#15151A'); special = rgb('#CBCFD8'); }
+    else if (s.theme === 'oled_black') { bg = BLACK; key = rgb('#17171A'); text = rgb('#F5F5F7'); special = rgb('#0D0D0F'); }
+    else if (s.theme === 'dark') { bg = rgb('#101012'); key = rgb('#2A2A30'); text = rgb('#F5F5F7'); special = rgb('#1C1C21'); }
+    else key = col(s.custom_key, mix(bg, text, 0.11));
+    const accent = col(s.accent_color, [0, 128, 255]);
+    const light = lum(bg) > 0.5;
+    const barText = contrast(INK, bg) > contrast([245, 245, 247], bg) ? INK : [245, 245, 247];
+    return {
+      bg: bg, key: key, text: text, accent: accent, light: light,
+      keySpecial: special || mix(key, bg, 0.55),
+      keyShadow: mix(bg, BLACK, light ? 0.16 : 0.55),
+      textDim: mix(text, bg, 0.45),
+      hint: mix(text, key, 0.62),
+      divider: mix(bg, text, 0.12),
+      onAccent: lum(accent) > 0.55 ? INK : WHITE,
+      barText: barText,
+      barAccent: contrast(accent, bg) >= 3 ? accent : barText
+    };
+  }
+
+  function normalize(raw) {
+    const s = Object.assign({}, DEFAULTS, raw || {});
+    function range(key, lo, hi) {
+      const v = Number(s[key]);
+      s[key] = Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : DEFAULTS[key];
+    }
+    range('key_height_dp', 40, 72); range('bar_height_dp', 36, 64); range('key_radius_dp', 2, 22);
+    range('key_gap_dp', 0, 10); range('row_gap_dp', 0, 16); range('key_text_percent', 70, 200);
+    range('hint_percent', 60, 180); range('trail_width_dp', 1, 12); range('trail_length_percent', 30, 200);
+    range('label_weight', 100, 900); range('digit_weight', 100, 900); range('key_width_dp', 0, 48);
+    return s;
+  }
+
+  /* ----------------------------------------------------------------- pisma */
+
+  const OXANIUM = { 200: 'ExtraLight', 300: 'Light', 400: 'Regular', 500: 'Medium', 600: 'SemiBold', 700: 'Bold', 800: 'ExtraBold' };
+  const SINGLE = { 'Chango.ttf': 'Chango', 'youregone.ttf': 'youregone', 'vectroid.ttf': 'vectroid', 'Gameplay.ttf': 'Gameplay' };
+  const fontCache = new Map();
+
+  function fontFile(name, weight) {
+    if (name === 'Oxanium') {
+      const w = Math.min(800, Math.max(200, Math.round(weight / 100) * 100));
+      return 'Oxanium-' + OXANIUM[w];
+    }
+    return SINGLE[name] || null;
+  }
+
+  function fontCss(s, weight, px) {
+    const file = fontFile(s.key_font, weight);
+    if (!file) return weight + ' ' + px + 'px ' + SYSTEM_FONT;
+    return px + 'px "TK-' + file + '", ' + SYSTEM_FONT;
+  }
+
+  function loadFont(file) {
+    if (!file || !window.FontFace) return Promise.resolve();
+    if (!fontCache.has(file)) {
+      const face = new FontFace('TK-' + file, 'url(/fonts/' + file + '.ttf)');
+      document.fonts.add(face);
+      fontCache.set(file, face.load().catch(function () {}));
+    }
+    return fontCache.get(file);
+  }
+
+  TK.fontName = function (s) {
+    if (!s.key_font || s.key_font === 'system') return 'Systémové';
+    return s.key_font.replace(/\.ttf$/i, '');
+  };
+  TK.fontAvailable = function (s) { return s.key_font === 'system' || !!fontFile(s.key_font, 400); };
+
+  /* -------------------------------------------------------------- rozlozeni */
+
+  function clampRows(requested, rows, locked, squeeze) {
+    const o = [];
+    for (let j = 0; j < rows; j++) {
+      const v = Number(requested[j]);
+      o.push(Number.isFinite(v) ? Math.min(1, Math.max(-1, v)) : 0);
+    }
+    let anyLock = false;
+    for (let j = 0; j < rows; j++) if (locked[j]) anyLock = true;
+    if (anyLock) {
+      const low = function (j) { return -0.3 - squeeze * (rows - 1 - j); };
+      const high = o.map(function (_, j) { return 0.2 + squeeze * j; });
+      for (let j = 0; j < rows; j++) {
+        if (j > 0) high[j] = Math.min(high[j], high[j - 1] + squeeze);
+        if (locked[j]) { o[j] = Math.max(Math.min(o[j], high[j]), low(j)); high[j] = o[j]; }
+      }
+      let floor = -0.3;
+      for (let j = rows - 1; j >= 0; j--) {
+        if (locked[j]) floor = o[j];
+        else o[j] = Math.max(Math.min(o[j], high[j]), floor);
+        floor -= squeeze;
+      }
+    }
+    o[rows - 1] = Math.max(o[rows - 1], -0.3);
+    for (let j = rows - 2; j >= 0; j--) o[j] = Math.max(o[j], o[j + 1] - squeeze);
+    o[0] = Math.min(o[0], 0.2);
+    for (let j = 1; j < rows; j++) o[j] = Math.min(o[j], o[j - 1] + squeeze);
+    return o;
+  }
+
+  const ALTS = { a: 'á', c: 'č', d: 'ď', e: 'é', i: 'í', l: 'ľ', n: 'ň', o: 'ó', r: 'ř', s: 'š', t: 'ť', u: 'ú', y: 'ý', z: 'ž', ',': '-', '.': '?' };
+
+  function layout(s) {
+    const unit = W / 10;
+    const rowH = s.key_height_dp + s.row_gap_dp - 8;
+    const bar = s.bar_height_dp;
+    const qwerty = s.layout === 'qwerty';
+    const rows = [];
+    function chars(text) { return text.split('').map(function (c) { return { c: c, u: 1 }; }); }
+    if (s.show_number_row) rows.push(chars('1234567890'));
+    rows.push(chars(qwerty ? 'qwertyuiop' : 'qwertzuiop'));
+    rows.push(chars('asdfghjkl'));
+    rows.push([{ kind: 'shift', u: 1.5 }].concat(chars(qwerty ? 'zxcvbnm' : 'yxcvbnm'), [{ kind: 'back', u: 1.5 }]));
+    const bottom = [{ kind: 'mode', u: 1.4 }, { c: ',', u: 1 }];
+    if (s.macro_key === 'left') bottom.push({ kind: 'macro', u: 1 });
+    bottom.push({ kind: 'space', u: s.macro_key === 'hidden' ? 5.2 : 4.2 });
+    if (s.macro_key !== 'left' && s.macro_key !== 'hidden') bottom.push({ kind: 'macro', u: 1 });
+    bottom.push({ c: '.', u: 1 }, { kind: 'enter', u: 1.4 });
+    rows.push(bottom);
+
+    const squeeze = Math.min(Math.max(s.row_gap_dp, 0) / Math.max(rowH, 1), 0.1);
+    const shift = clampRows(s.row_offsets || [], rows.length, s.row_locks || [], squeeze);
+    const keys = [];
+    const rowTops = [];
+    rows.forEach(function (row, r) {
+      const total = row.reduce(function (sum, k) { return sum + k.u; }, 0);
+      let x = (10 - total) * 0.5 * unit;
+      const y = bar + r * rowH + shift[rows.length - 1 - r] * rowH;
+      rowTops.push(y);
+      row.forEach(function (k, i) {
+        const w = k.u * unit;
+        const vw = s.key_width_dp > 0 ? Math.min(s.key_width_dp, unit) * k.u : w;
+        const code = k.c ? k.c.codePointAt(0) : 0;
+        keys.push({
+          kind: k.kind || 'char', c: k.c || '', x: x, y: y, w: w, h: rowH, vx: x + (w - vw) / 2, vw: vw,
+          digit: !!(s.show_number_row && r === 0), odd: i % 2 === 1, code: code,
+          hint: k.c ? (ALTS[k.c] || (!s.show_number_row && r === 0 ? String((i + 1) % 10) : '')) : ''
+        });
+        x += w;
+      });
+    });
+    return {
+      keys: keys, rowH: rowH, unit: unit, bar: bar, height: bar + rows.length * rowH + 6, rowTops: rowTops,
+      padX: s.key_gap_dp / 2, padY: Math.min(s.row_gap_dp / 2, rowH * 0.3)
+    };
+  }
+
+  TK.model = function (raw) {
+    const s = normalize(raw);
+    return { s: s, th: theme(s), L: layout(s) };
+  };
+
+  TK.load = function (m) {
+    return Promise.all([loadFont(fontFile(m.s.key_font, m.s.label_weight)), loadFont(fontFile(m.s.key_font, m.s.digit_weight))]);
+  };
+
+  /* ------------------------------------------------------------- kresleni */
+
+  function roundRect(ctx, x, y, w, h, r) {
+    r = Math.max(0, Math.min(r, w / 2, h / 2));
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  // Prechod pres obdelnik se stredem (cx, cy): `dir` urcuje, na ktere strane je prvni barva.
+  function grad(ctx, cx, cy, hw, hh, dir, first, second) {
+    const d = { top: [0, -hh, 0, hh], bottom: [0, hh, 0, -hh], left: [-hw, 0, hw, 0], right: [hw, 0, -hw, 0] }[dir] || [0, -hh, 0, hh];
+    const g = ctx.createLinearGradient(cx + d[0], cy + d[1], cx + d[2], cy + d[3]);
+    if (second === 'rainbow') {
+      g.addColorStop(0, css(first));
+      RAINBOW.forEach(function (c, i) { g.addColorStop((i + 1) / RAINBOW.length, c); });
+    } else {
+      g.addColorStop(0, css(first));
+      g.addColorStop(1, css(col(second, first)));
+    }
+    return g;
+  }
+
+  function drawIcon(ctx, kind, cx, cy, size, color) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.lineWidth = 1.8;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    const z = size;
+    if (kind === 'shift') {
+      ctx.moveTo(0, -z); ctx.lineTo(z, 0); ctx.lineTo(z * 0.45, 0); ctx.lineTo(z * 0.45, z * 0.8);
+      ctx.lineTo(-z * 0.45, z * 0.8); ctx.lineTo(-z * 0.45, 0); ctx.lineTo(-z, 0); ctx.closePath(); ctx.stroke();
+    } else if (kind === 'back') {
+      ctx.moveTo(-z * 1.2, 0); ctx.lineTo(-z * 0.5, -z * 0.7); ctx.lineTo(z, -z * 0.7); ctx.lineTo(z, z * 0.7);
+      ctx.lineTo(-z * 0.5, z * 0.7); ctx.closePath();
+      ctx.moveTo(-z * 0.1, -z * 0.3); ctx.lineTo(z * 0.5, z * 0.3);
+      ctx.moveTo(z * 0.5, -z * 0.3); ctx.lineTo(-z * 0.1, z * 0.3); ctx.stroke();
+    } else if (kind === 'enter') {
+      ctx.moveTo(z, -z * 0.6); ctx.lineTo(z, z * 0.2); ctx.lineTo(-z, z * 0.2);
+      ctx.moveTo(-z * 0.45, -z * 0.35); ctx.lineTo(-z, z * 0.2); ctx.lineTo(-z * 0.45, z * 0.75); ctx.stroke();
+    } else {
+      ctx.moveTo(z * 0.2, -z); ctx.lineTo(-z * 0.55, z * 0.15); ctx.lineTo(0, z * 0.15);
+      ctx.lineTo(-z * 0.2, z); ctx.lineTo(z * 0.55, -z * 0.15); ctx.lineTo(0, -z * 0.15); ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function baseline(ctx, y) {
+    const t = ctx.measureText('Hg');
+    const a = t.fontBoundingBoxAscent, d = t.fontBoundingBoxDescent;
+    return a === undefined ? y + parseFloat(/([\d.]+)px/.exec(ctx.font)[1]) * 0.34 : y + (a - d) / 2;
+  }
+
+  function lockOf(locks, code, fx, fy) {
+    const v = locks && locks[String(code)];
+    return v ? v : [fx, fy];
+  }
+
+  // Jedna klavesa; `e` jsou docasne efekty: trace/done/press (0..1), rot, lift.
+  function drawKey(ctx, m, k, e) {
+    const s = m.s, th = m.th, L = m.L;
+    const cx = k.vx + k.vw / 2;
+    const cy = k.y + k.h / 2;
+    const scale = 1 - 0.06 * (e.press || 0);
+    const hw = Math.max(1, (k.vw / 2 - L.padX) * scale);
+    const hh = Math.max(1, (k.h / 2 - L.padY) * scale);
+    const r = s.key_radius_dp;
+    const isChar = k.kind === 'char';
+    const special = !isChar && k.kind !== 'space';
+    const digitOwn = k.digit && (s.digit_key_color || s.digit_key_color2);
+    const filled = !!(s.custom_key || s.theme !== 'custom' || digitOwn ||
+      (s.key_color2 && (isChar || k.kind === 'space')) || k.kind === 'enter');
+    const lift = -(e.lift || 0) * k.h * 0.3;
+
+    if (lift < 0) {
+      roundRect(ctx, cx - hw, cy - hh, hw * 2, hh * 2, r);
+      ctx.fillStyle = css(th.keyShadow, 0.6);
+      ctx.fill();
+    }
+    ctx.save();
+    ctx.translate(0, lift);
+
+    if (filled) {
+      let base = k.kind === 'enter' ? th.accent : digitOwn ? col(s.digit_key_color, th.key) :
+        (isChar || k.kind === 'space') ? th.key : th.keySpecial;
+      let second = '';
+      if (k.kind !== 'enter') {
+        if (digitOwn) second = s.digit_key_color2;
+        else if (!special) second = s.key_color2;
+      }
+      const alternate = s.color2_rest === 'next';
+      if (second && alternate && k.odd && second !== 'rainbow') base = col(second, base);
+      if (s.key_shadow) {
+        roundRect(ctx, cx - hw, cy - hh + 1.5, hw * 2, hh * 2, r);
+        ctx.fillStyle = css(th.keyShadow);
+        ctx.fill();
+      }
+      roundRect(ctx, cx - hw, cy - hh, hw * 2, hh * 2, r);
+      ctx.fillStyle = second && !alternate ?
+        grad(ctx, cx, cy, hw, hh, digitOwn ? s.digit_key_grad_dir : s.key_grad_dir, base, second) : css(base);
+      ctx.fill();
+    }
+
+    // Projeta klavesa a zvyrazneni po tahu.
+    const traceColor = col(s.trace_key_color, th.accent);
+    const doneColor = col(s.glow_color, th.accent);
+    if (e.trace > 0) {
+      roundRect(ctx, cx - hw, cy - hh, hw * 2, hh * 2, r);
+      ctx.fillStyle = css(traceColor, (filled ? 0.75 : 0.35) * e.trace);
+      ctx.fill();
+    }
+    if (e.done > 0) {
+      roundRect(ctx, cx - hw, cy - hh, hw * 2, hh * 2, r);
+      ctx.fillStyle = css(doneColor, (e.doneFill === undefined ? 0.5 : e.doneFill) * e.done);
+      ctx.fill();
+    }
+
+    // Obrys.
+    let oc = null, oc2 = '';
+    if (special) {
+      if (s.special_outline) oc = th.accent;
+    } else if (k.digit && s.digit_outline_color) {
+      oc = col(s.digit_outline_color);
+      oc2 = s.digit_outline_color2;
+    } else {
+      oc = col(s.outline_color, s.outline_color2 ? mix(th.bg, th.text, 0.2) : null);
+      oc2 = s.outline_color2;
+    }
+    if (e.trace > 0.5 && s.trace_outline_color) { oc = col(s.trace_outline_color, oc); oc2 = s.trace_outline_color2; }
+    if (e.done > 0.5 && s.outline_passed_color) { oc = col(s.outline_passed_color, oc); oc2 = s.outline_passed_color2; }
+    if (oc) {
+      const w = Math.min(6, Math.max(1, Number(s.outline_width_dp) || 2));
+      roundRect(ctx, cx - hw + w / 2, cy - hh + w / 2, hw * 2 - w, hh * 2 - w, r - w / 2);
+      ctx.strokeStyle = oc2 ? grad(ctx, cx, cy, hw, hh, s.outline_grad_dir, oc, oc2) : css(oc);
+      ctx.lineWidth = w;
+      ctx.stroke();
+    }
+
+    let fg = k.digit && s.digit_text_color ? col(s.digit_text_color, th.text) : th.text;
+    if (k.kind === 'enter') fg = th.onAccent;
+    if (e.trace > 0.5) fg = col(s.trace_text_color, filled ? (lum(traceColor) > 0.55 ? INK : WHITE) : fg);
+    if (e.done > 0.3) fg = col(s.passed_text_color, lum(doneColor) > 0.55 ? INK : WHITE);
+    if (e.textColor) fg = e.textColor;
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    if (isChar) {
+      const size = 19 * s.key_text_percent / 100;
+      const weight = k.digit ? s.digit_weight : s.label_weight;
+      ctx.font = fontCss(s, weight, size);
+      const at = lockOf(s.label_locks, k.code, s.key_label_x, s.key_label_y);
+      const tx = cx + (at[0] - 0.5) * 2 * Math.max(0, hw - size * 0.3 - 2);
+      const ty = cy + (at[1] - 0.5) * 2 * Math.max(0, hh - size * 0.36 - 2);
+      const second = k.digit ? s.digit_text_color2 : s.text_color2;
+      ctx.fillStyle = second && !(e.trace > 0.5) && !(e.done > 0.3) ?
+        grad(ctx, tx, ty, size * 0.45, size * 0.4, k.digit ? s.digit_text_grad_dir : s.text_grad_dir, fg, second) : css(fg);
+      ctx.save();
+      if (e.rot) { ctx.translate(tx, ty); ctx.rotate(e.rot); ctx.translate(-tx, -ty); }
+      const y = baseline(ctx, ty);
+      const outlined = k.digit ? s.digit_char_outline : s.char_outline;
+      if (outlined) {
+        ctx.strokeStyle = css(col(k.digit ? s.digit_char_outline_color : s.char_outline_color, oc || th.accent));
+        ctx.lineWidth = 2.5;
+        ctx.lineJoin = 'round';
+        ctx.strokeText(k.c, tx, y);
+      }
+      ctx.fillText(k.c, tx, y);
+      ctx.restore();
+    } else if (k.kind === 'space') {
+      ctx.font = Math.min(L.rowH * 0.24, 13) + 'px ' + SYSTEM_FONT;
+      ctx.fillStyle = css(th.textDim);
+      const label = s.language === 'cs' ? 'Čeština' : s.language === 'en' ? 'English' : 'Čeština · English';
+      ctx.fillText(label, cx, baseline(ctx, cy));
+    } else if (k.kind === 'mode') {
+      ctx.font = '600 ' + Math.min(L.rowH * 0.27, L.unit * 0.36) + 'px ' + SYSTEM_FONT;
+      ctx.fillStyle = css(fg);
+      ctx.fillText('?123', cx, baseline(ctx, cy));
+    } else {
+      drawIcon(ctx, k.kind, cx, cy, Math.min(k.vw, k.h) * 0.2, css(fg));
+    }
+    ctx.restore();
+  }
+
+  function drawHint(ctx, m, k, e) {
+    const s = m.s, th = m.th, L = m.L;
+    const cx = k.vx + k.vw / 2, cy = k.y + k.h / 2 - (e.lift || 0) * k.h * 0.3;
+    const hw = k.vw / 2 - L.padX, hh = k.h / 2 - L.padY;
+    const at = lockOf(s.hint_locks, k.code, s.key_hint_x, s.key_hint_y);
+    const fx = Math.min(1, Math.abs(2 * at[0] - 1)), fy = Math.min(1, Math.abs(2 * at[1] - 1));
+    const d = Math.min(s.key_radius_dp, hw, hh) * 0.2929 * fx * fy;
+    const pb = 19;
+    const xL = cx - (hw - pb * 0.34 - d), xR = cx + (hw - pb * 0.34 - d);
+    const yT = cy - hh + pb * 0.52 + d, yB = cy + hh - pb * 0.22 - d;
+    const x = Math.min(k.vx + k.vw + L.padX, Math.max(k.vx - L.padX, xL + (xR - xL) * at[0]));
+    const y = Math.min(k.y + k.h + L.padY, Math.max(k.y - L.padY, yT + (yB - yT) * at[1]));
+    ctx.font = fontCss(s, s.label_weight, 8.7 * s.hint_percent / 100);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = css(col(s.hint_color, th.hint));
+    ctx.fillText(k.hint, x, y);
+  }
+
+  const NONE = {};
+
+  TK.draw = function (ctx, m, fx) {
+    const s = m.s, th = m.th, L = m.L;
+    const second = s.background_color2;
+    ctx.fillStyle = second ? grad(ctx, W / 2, L.height / 2, W / 2, L.height / 2, s.bg_grad_dir, th.bg, second) : css(th.bg);
+    ctx.fillRect(0, 0, W, L.height);
+    if (s.show_number_row && s.number_divider) {
+      ctx.fillStyle = css(th.divider);
+      ctx.fillRect(6, (L.rowTops[0] + L.rowTops[1] + L.rowH) / 2, W - 12, 1);
+    }
+    L.keys.forEach(function (k, i) {
+      const e = (fx && fx.get(i)) || NONE;
+      drawKey(ctx, m, k, e);
+    });
+    if (s.key_hints) {
+      L.keys.forEach(function (k, i) {
+        if (k.hint) drawHint(ctx, m, k, (fx && fx.get(i)) || NONE);
+      });
+    }
+  };
+
+  /** Navrhovy radek nad klavesami; `words` = [vlevo, uprostred, vpravo]. */
+  TK.drawBar = function (ctx, m, words) {
+    const th = m.th, bar = m.L.bar;
+    const size = Math.min(bar * 0.42, 16);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    if (!words) {
+      ctx.font = size + 'px ' + SYSTEM_FONT;
+      ctx.fillStyle = css(th.textDim, 0.7);
+      ctx.fillText('Tomovnice', W / 2, baseline(ctx, bar / 2));
+      return;
+    }
+    words.forEach(function (word, i) {
+      ctx.font = (i === 1 ? '600 ' : '') + size + 'px ' + SYSTEM_FONT;
+      ctx.fillStyle = css(i === 1 ? th.barAccent : th.barText);
+      ctx.fillText(word, W * (i * 2 + 1) / 6, baseline(ctx, bar / 2));
+    });
+    ctx.fillStyle = css(th.textDim, 0.5);
+    ctx.fillRect(W / 3, bar * 0.25, 1, bar * 0.5);
+    ctx.fillRect(W * 2 / 3, bar * 0.25, 1, bar * 0.5);
+  };
+
+  TK.css = css;
+  TK.col = col;
+  TK.fontCss = fontCss;
+  TK.WIDTH = W;
+
+  /** Nastavi platno podle jeho sirky na strance; vraci kontext v dp, nebo null kdyz neni videt. */
+  TK.fit = function (canvas, m) {
+    const width = canvas.clientWidth;
+    if (!width) return null;
+    const dpr = Math.min(2.5, window.devicePixelRatio || 1);
+    const pw = Math.round(width * dpr), ph = Math.round(width * dpr * m.L.height / W);
+    if (canvas.width !== pw || canvas.height !== ph) {
+      canvas.width = pw;
+      canvas.height = ph;
+    }
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(pw / W, 0, 0, pw / W, 0, 0);
+    return ctx;
+  };
+
+  /** Nehybny nahled do karty; kresli se, az kdyz ma platno rozmer, a znovu pri zmene sirky. */
+  TK.card = function (raw, label) {
+    const m = TK.model(raw);
+    const canvas = document.createElement('canvas');
+    canvas.className = 'kb-canvas';
+    canvas.style.aspectRatio = W + ' / ' + m.L.height;
+    canvas.setAttribute('role', 'img');
+    canvas.setAttribute('aria-label', 'Náhled klávesnice ' + (label || ''));
+    function paint() {
+      const ctx = TK.fit(canvas, m);
+      if (!ctx) return;
+      TK.draw(ctx, m);
+      TK.drawBar(ctx, m, null);
+    }
+    TK.load(m).then(paint);
+    if (window.ResizeObserver) new ResizeObserver(paint).observe(canvas);
+    else requestAnimationFrame(paint);
+    return canvas;
+  };
+})();

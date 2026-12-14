@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Přidat klávesnici – Galerie Tomovnice</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231B1B1F'/%3E%3Cpath d='M18 4 9 18h6l-2 10 10-15h-6z' fill='%230080FF'/%3E%3C/svg%3E">
+<meta name="theme-color" content="#451515">
+<link rel="stylesheet" href="/css/style.css?v=2">
+</head>
+<body>
+<header id="site-header"></header>
+
+<main class="container">
+  <section>
+    <div class="section-head">
+      <div>
+        <h1>Přidat klávesnici</h1>
+        <p class="form-note">Vlož kód z Tomovnice a poděl se o svůj vzhled s ostatními.</p>
+      </div>
+    </div>
+    <div class="account-badge" id="account-badge" hidden>Přispíváš jako <span id="account-nick">@…</span></div>
+  </section>
+
+  <div class="form-shell">
+    <section class="panel">
+      <h2 class="sr-only">Formulář klávesnice</h2>
+      <form id="form-keyboard" class="form" novalidate>
+        <div class="field">
+          <label for="kb-nick">Přezdívka</label>
+          <input type="text" id="kb-nick" readonly value="@…" aria-readonly="true">
+        </div>
+
+        <div class="field">
+          <label for="kb-title">Název klávesnice</label>
+          <input type="text" id="kb-title" name="title" maxlength="40" placeholder="Např. Night" autocomplete="off" required>
+          <div class="code-meta"><span>1–40 znaků</span><span id="title-count">0 / 40</span></div>
+        </div>
+
+        <div class="field">
+          <label for="kb-code">Kód klávesnice</label>
+          <textarea id="kb-code" name="code" maxlength="10000" placeholder="Sem vlož kód z Tomovnice (FAZT1-…)" spellcheck="false" required></textarea>
+          <div class="code-meta" id="code-meta"><span>Minimálně 100 znaků</span><span id="code-count">0 znaků</span></div>
+        </div>
+
+        <div class="field">
+          <label for="kb-image">Nahrát obrázek klávesnice (nepovinné)</label>
+          <input type="file" id="kb-image" name="image" accept="image/png,image/jpeg">
+          <p class="hint">JPG nebo PNG, max 2 MB. Fotka JPG může obsahovat polohu, raději nahraj PNG snímek obrazovky. Nahraj jen samotnou klávesnici, bez zbytku displeje.</p>
+          <div id="file-preview" class="file-preview" hidden>
+            <img id="file-preview-img" alt="Náhled nahraného obrázku">
+          </div>
+        </div>
+
+        <p class="form-error" id="form-error" role="alert"></p>
+        <div class="form-actions">
+          <button class="btn btn-primary" type="submit" id="submit-btn" disabled>Odeslat do galerie</button>
+          <a class="btn btn-ghost" href="/">Zrušit</a>
+        </div>
+      </form>
+    </section>
+
+    <aside class="panel sticky">
+      <h2>Živý náhled</h2>
+      <p class="form-note">Náhled se kreslí z vloženého kódu.</p>
+      <p class="code-state" id="code-state" role="status"></p>
+      <div id="live-preview"></div>
+      <h3 class="label">Kde kód najdu?</h3>
+      <p class="form-note">V Tomovnici otevři <b>Záloha a obnovení</b>, vytvoř export a zkopíruj dlouhý kód (začíná např. <code>FAZT1-…</code>).</p>
+    </aside>
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="container">
+    <span>Galerie Tomovnice</span>
+    <span><a href="/">Zpět do galerie</a></span>
+  </div>
+</footer>
+
+<script src="/js/kb.js?v=2" defer></script>
+<script src="/js/kb-swipe.js?v=2" defer></script>
+<script src="/js/common.js?v=2" defer></script>
+<script src="/js/pridat.js?v=2" defer></script>
+</body>
+</html>

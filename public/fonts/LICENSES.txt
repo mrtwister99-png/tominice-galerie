@@ -1,0 +1,7 @@
+Pisma pouzita v nahledech klavesnic:
+
+- Oxanium (c) 2019 The Oxanium Project Authors - SIL Open Font License 1.1, viz Oxanium-OFL.txt
+- Chango (c) 2011 Fontstage - SIL Open Font License 1.1, viz Chango-OFL.txt
+- Gameplay (c) 2014 GeronimoFonts - CC BY-SA 3.0 (http://creativecommons.org/licenses/by-sa/3.0/)
+- Vectroid (Ray Larabie) - volne dilo (public domain)
+- You are Gone (Raymond Larabie) - CC0 1.0
