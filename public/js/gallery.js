@@ -81,7 +81,7 @@
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'btn btn-primary btn-copy';
-    btn.textContent = 'Kopírovat kód';
+    btn.textContent = 'Zkopírovat kód';
     btn.addEventListener('click', function (event) {
       event.stopPropagation();
       TG.copyCode(item.code);
@@ -127,6 +127,9 @@
     card.setAttribute('aria-label', item.title + ' od @' + item.nickname + ', otevřít detail');
 
     card.appendChild(makeMedia(item));
+    const copy = makeCopyButton(item);
+    copy.classList.add('btn-wide');
+    card.appendChild(copy);
 
     const body = document.createElement('div');
     body.className = 'card-body';
@@ -145,7 +148,6 @@
 
     const actions = document.createElement('div');
     actions.className = 'card-actions';
-    actions.appendChild(makeCopyButton(item));
     actions.appendChild(makeStarButton(item));
 
     body.appendChild(titleRow);
@@ -294,8 +296,11 @@
     meta.appendChild(stars);
     body.appendChild(meta);
 
+    const copy = makeCopyButton(item);
+    copy.classList.add('btn-wide');
+    media.appendChild(copy);
+
     const actions = element('div', 'detail-actions');
-    actions.appendChild(makeCopyButton(item));
     actions.appendChild(makeStarButton(item));
     if (canvas) actions.appendChild(button('btn', 'Přehrát znovu', function () { if (detailPlayer) detailPlayer.replay(); }));
     body.appendChild(actions);
@@ -375,6 +380,9 @@
   }
 
   if (hero) hero.addEventListener('click', function () { if (heroItem) openDetail(heroItem); });
+
+  const heroCopy = document.getElementById('hero-copy');
+  if (heroCopy) heroCopy.addEventListener('click', function () { if (heroItem) TG.copyCode(heroItem.code); });
 
   /* --------------------------------------------------------- pagination */
 

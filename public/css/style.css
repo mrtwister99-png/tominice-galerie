@@ -90,6 +90,7 @@ article.manage-card { cursor: default; }
 .btn-primary { background: var(--accent); color: #fff; }
 .btn-danger { background: transparent; border-color: var(--danger); color: var(--danger); }
 .btn-small { min-height: 40px; font-size: 14px; }
+.btn-wide { width: 100%; margin-top: 8px; }
 .btn-star.is-starred { color: var(--yellow); }
 .form { display: flex; flex-direction: column; gap: 14px; }
 .field label { display: block; font-size: 14px; margin-bottom: 6px; }

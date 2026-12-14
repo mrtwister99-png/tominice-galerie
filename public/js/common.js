@@ -61,8 +61,9 @@
       toastBox.className = 'toasts';
       toastBox.setAttribute('role', 'status');
       toastBox.setAttribute('aria-live', 'polite');
-      document.body.appendChild(toastBox);
     }
+    // Nad otevrenym oknem musi byt hlaska uvnitr nej, jinak ji okno prekryje.
+    (document.querySelector('dialog[open]') || document.body).appendChild(toastBox);
     const el = document.createElement('div');
     el.className = 'toast' + (kind ? ' ' + kind : '');
     el.textContent = message;
@@ -88,7 +89,7 @@
     ta.style.position = 'fixed';
     ta.style.top = '-2000px';
     ta.style.opacity = '0';
-    document.body.appendChild(ta);
+    (document.querySelector('dialog[open]') || document.body).appendChild(ta);
     ta.select();
     let ok = false;
     try { ok = document.execCommand('copy'); } catch (err) { ok = false; }
