@@ -1,6 +1,9 @@
 'use strict';
 
-/* Ukazka psani tahem: prst prejede slovo, zustane stopa, probehne zvyrazneni a navrhovy radek. */
+/*
+ * Ukazka psani tahem. Ocas za prstem, stopa na klavesach, cara "Kresleni" a pohyb klaves
+ * se ridi aplikaci: KeyboardTrail.kt, KeyboardDrawKey.kt, KeyboardFrame.kt, KeyboardMotion.kt.
+ */
 
 (function () {
   const TK = window.TK;
@@ -8,13 +11,16 @@
 
   const WORD = 'klavesnice';
   const SUGGEST = ['klávesnici', 'klávesnice', 'klávesnicí'];
-  const START = 500;       // klid pred tahem
-  const SWIPE = 1900;      // doba tahu
-  const END = START + SWIPE;
-  const CYCLE = 8200;
+  const START = 700;           // klid pred tahem
+  const SWIPE = 1900;          // doba tahu
+  const CYCLE = 11500;         // po efektech dlouha pauza, pak znovu
+  const SAMPLE_MS = 8;         // telefon posila polohu prstu asi 120x za sekundu
+  const TAIL_DELAY = 850, LINE_LENGTH = 293, FIRE_LENGTH = 220, TRAIL_POINTS = 320, FIRE_POINTS = 140;
+  const FIRE_OUT = 1150, FIRE_FLICKER = 70, PASSED_FADE = 750, DRAWN_HOLD = 2500, DRAWN_RIDE = 800;
+  const FIRE_HOT = [255, 224, 112], FIRE_MID = [255, 122, 0], FIRE_COLD = [179, 32, 10];
 
-  function ease(t) { return 0.5 - Math.cos(Math.PI * Math.min(1, Math.max(0, t))) / 2; }
   function clamp(t) { return Math.min(1, Math.max(0, t)); }
+  function ease(t) { return 0.5 - Math.cos(Math.PI * clamp(t)) / 2; }
   // Nabeh, vydrz, zhasnuti (0..1).
   function pulse(t, up, hold, down) {
     if (t < 0) return 0;
@@ -23,7 +29,9 @@
     return clamp(1 - (t - up - hold) / down);
   }
 
-  // Draha prstu: Catmull-Rom pres stredy klaves, predpocitana na body s ujetou delkou.
+  /* ------------------------------------------------------------- draha */
+
+  // Catmull-Rom pres stredy klaves, predpocitana na body s ujetou delkou.
   function buildPath(m, indexes) {
     const order = indexes || WORD.split('').map(function (c) {
       return m.L.keys.findIndex(function (k) { return k.c === c; });
@@ -66,75 +74,95 @@
     return p[p.length - 1];
   }
 
-  // Ocas za prstem ve stylu z nastaveni. `fade` = dobeh po zvednuti prstu.
-  function drawTrail(ctx, m, path, head, fade, now) {
-    const s = m.s;
-    if (!s.swipe_trail || fade <= 0) return;
-    const first = TK.col(s.trail_color, m.th.accent);
-    const second = TK.col(s.trail_color2, first);
-    const length = Math.min(293 * (m.trailScale || 1) * s.trail_length_percent / 100, head);
-    const width = s.trail_width_dp * 1.6;
-    const style = s.trail_style;
-    const step = style === 'pixel' ? Math.max(4, width * 0.8) : style === 'fire' ? 4 : style === 'dashed' ? 3 : 2.5;
-    let prev = null;
-    for (let d = head - length; d <= head; d += step) {
-      const q = clamp((d - (head - length)) / Math.max(1, length)); // 0 konec, 1 u prstu
-      let p = pointAt(path, d);
-      const color = [0, 1, 2].map(function (i) { return second[i] + (first[i] - second[i]) * q; });
-      const size = width * (0.25 + 0.75 * q) * fade;
-      if (style === 'wavy') {
-        const n = pointAt(path, d + 2);
-        const len = Math.hypot(n.x - p.x, n.y - p.y) || 1;
-        const off = Math.sin(d / 7 - now / 90) * width * Math.sin(Math.PI * q);
-        p = { x: p.x - (n.y - p.y) / len * off, y: p.y + (n.x - p.x) / len * off };
+  // Vzorky polohy prstu v case a klavesy, pres ktere prst opravdu prejel.
+  function samplesFor(m, path, swipe) {
+    const key = swipe + '';
+    if (path.cache && path.cache.key === key) return path.cache;
+    const list = [], passed = new Map();
+    for (let t = 0; t <= swipe; t += SAMPLE_MS) {
+      const p = pointAt(path, ease(t / swipe) * path.length);
+      list.push({ x: p.x, y: p.y, t: t });
+      for (let i = 0; i < m.L.keys.length; i++) {
+        const k = m.L.keys[i];
+        if (k.kind !== 'char' || p.x < k.x || p.x >= k.x + k.w || p.y < k.y || p.y >= k.y + k.h) continue;
+        const hit = passed.get(i);
+        if (hit) hit.last = t;
+        else passed.set(i, { first: t, last: t });
+        break;
       }
-      if (style === 'pixel') {
-        const grid = Math.max(3, width * 0.7);
-        ctx.fillStyle = TK.css(color, (0.25 + 0.75 * q) * fade);
-        ctx.fillRect(Math.round(p.x / grid) * grid - size / 2, Math.round(p.y / grid) * grid - size / 2, size, size);
-      } else if (style === 'fire') {
-        const noise = Math.sin(d * 12.9898 + Math.floor(now / 60) * 4.1) * 43758.5453;
-        const r = noise - Math.floor(noise);
-        const flame = q > 0.82 ? [255, 236, 120] : q > 0.5 ? [255, 150, 30] : [225, 55, 20];
-        ctx.fillStyle = TK.css(flame, (0.2 + 0.7 * q) * fade);
-        ctx.beginPath();
-        ctx.arc(p.x + (r - 0.5) * width * 1.6, p.y - r * width * (1 - q) * 1.8, size * (0.35 + r * 0.45), 0, Math.PI * 2);
-        ctx.fill();
-      } else if (prev && !(style === 'dashed' && Math.floor(d / 9) % 2)) {
-        ctx.strokeStyle = TK.css(color, (0.2 + 0.8 * q) * fade);
-        ctx.lineWidth = size;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(prev.x, prev.y);
-        ctx.lineTo(p.x, p.y);
-        ctx.stroke();
+    }
+    path.cache = { key: key, list: list, passed: passed };
+    return path.cache;
+  }
+
+  /* ---------------------------------------------------------- klavesy */
+
+  // Prubeh pohybu 0..1 po `t` ms (envelope z KeyboardMotion.kt).
+  function envelope(t, up, stay, down) {
+    if (t < 0) return 0;
+    if (t < up) { const q = t / up; return 1 - (1 - q) * (1 - q); }
+    if (t < up + stay) return 1;
+    const q = (t - up - stay) / down;
+    return q >= 1 ? 0 : 1 - q * q * (3 - 2 * q);
+  }
+
+  // Pohyb klaves pri tahu: zdvih, zamacknuti, vlna, domino.
+  function motion(m, data, tNow, swipe, at) {
+    const s = m.s, extra = s.trail_extra;
+    let index = 0;
+    data.passed.forEach(function (hit, i) {
+      if (extra === 'domino') {
+        const v = envelope(tNow - swipe - index * 80, 150, 90, 330);
+        if (v > 0) at(i).shift = 0.35 * v;
+      } else if (extra === 'press' || (s.trail_lift && extra !== 'wave')) {
+        const up = extra === 'press' ? 90 : 120;
+        const stay = extra === 'press' ? 500 : 700;
+        const down = extra === 'press' ? 350 : 450;
+        if (tNow >= hit.first) {
+          // Dokud je prst na klavese, zustava v krajni poloze.
+          const age = tNow <= hit.last ? Math.min(tNow - hit.first, up) : tNow - hit.last + up;
+          const v = envelope(age, up, stay, down);
+          if (v > 0 && extra === 'press') { at(i).shift = -0.08 * v; at(i).scale = 1 - 0.18 * v; }
+          else if (v > 0) at(i).shift = 0.3 * v;
+        }
       }
-      prev = p;
+      index++;
+    });
+    if (extra !== 'wave') return;
+    const reach = 2.2 * m.L.unit;
+    const from = Math.max(0, Math.floor((tNow - 480) / SAMPLE_MS));
+    const to = Math.min(data.list.length - 1, Math.floor(tNow / SAMPLE_MS));
+    for (let n = from; n <= to; n += 3) {
+      const p = data.list[n];
+      const env = envelope(tNow - p.t, 0.001, 200, 280);
+      m.L.keys.forEach(function (k, i) {
+        if (k.kind !== 'char') return;
+        const near = 1 - Math.hypot(k.vx + k.vw / 2 - p.x, k.y + k.h / 2 - p.y) / reach;
+        if (near <= 0) return;
+        const v = 0.38 * near * near * (3 - 2 * near) * env;
+        if (v > (at(i).shift || 0)) at(i).shift = v;
+      });
     }
   }
 
-  // Efekty po zvednuti prstu (glow_style) a doplnky stopy (trail_extra).
+  // Stopa na klavesach a efekty po zvednuti prstu (glow_style).
   function effects(m, path, t, timing) {
     const s = m.s, fx = new Map();
-    const begin = timing ? timing.start : START, length = timing ? timing.swipe : SWIPE, end = begin + length;
+    const begin = timing ? timing.start : START, swipe = timing ? timing.swipe : SWIPE, end = begin + swipe;
     function at(i) {
       if (!fx.has(i)) fx.set(i, {});
       return fx.get(i);
     }
-    const head = ease((t - begin) / length) * path.length;
-    if (t >= begin) {
-      path.stops.forEach(function (stop, n) {
-        if (stop.d > head + 0.5) return;
-        const a = t < end ? 1 : clamp(1 - (t - end) / 750);
-        const e = at(stop.i);
-        e.trace = Math.max(e.trace || 0, a);
-        if (s.trail_lift) e.lift = Math.max(e.lift || 0, a * 0.4);
-        const reach = begin + length * (n / (path.stops.length - 1));
-        if (s.trail_extra === 'press') e.press = Math.max(e.press || 0, pulse(t - reach, 80, 40, 200));
-        if (s.trail_extra === 'wave') e.press = Math.max(e.press || 0, pulse(t - end - n * 60, 100, 40, 200));
-        if (s.trail_extra === 'domino') e.lift = Math.max(e.lift || 0, pulse(t - end - 100 - n * 80, 110, 20, 180));
+    if (t < begin) return fx;
+    const tNow = t - begin;
+    const data = samplesFor(m, path, swipe);
+    if (s.trail_extra !== 'off') {
+      const fade = t < end ? 1 : clamp(1 - (t - end) / PASSED_FADE);
+      if (fade > 0) data.passed.forEach(function (hit, i) {
+        if (hit.first <= tNow) at(i).trace = fade;
       });
     }
+    motion(m, data, tNow, swipe, at);
     const after = t - end;
     if (after < 0) return fx;
     const glow = TK.col(s.glow_color, m.th.accent);
@@ -152,6 +180,265 @@
     });
     return fx;
   }
+
+  /* -------------------------------------------------------------- ocas */
+
+  function colors(m) {
+    const first = TK.col(m.s.trail_color, m.th.accent);
+    const raw = m.s.trail_color2;
+    return function (f) {
+      if (raw === 'rainbow') {
+        const h = 280 * (1 - clamp(f));
+        const part = function (n) {
+          const k = (n + h / 60) % 6;
+          return 255 * (1 - 0.85 * Math.max(0, Math.min(k, 4 - k, 1)));
+        };
+        return [part(5), part(3), part(1)];
+      }
+      const second = TK.col(raw, null);
+      return second ? TK.mix(second, first, clamp(f)) : first;
+    };
+  }
+
+  // Viditelny kus drahy: od prstu zpet, dokud nejsme starsi nez zpozdeni a delka nepresahne mez.
+  function visible(data, tNow, swipe, lag, limit, maxPoints) {
+    const list = data.list;
+    let count = Math.min(list.length, Math.floor(Math.min(tNow, swipe) / SAMPLE_MS) + 1);
+    if (count < 2) return null;
+    const tailT = tNow - lag;
+    if (list[count - 1].t <= tailT) return null;
+    const lowest = Math.max(0, count - maxPoints);
+    let i = count - 1, length = 0;
+    while (i > lowest) {
+      const a = list[i], b = list[i - 1];
+      const seg = Math.hypot(b.x - a.x, b.y - a.y);
+      let f = 1;
+      if (b.t < tailT) f = a.t <= tailT ? 0 : (a.t - tailT) / (a.t - b.t);
+      if (length + seg * f > limit && seg > 0) f = Math.min(f, Math.max(0, (limit - length) / seg));
+      if (f < 1) {
+        const tail = { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f };
+        return { first: f <= 0 ? i : i - 1, count: count, tail: tail, list: list };
+      }
+      length += seg;
+      i--;
+    }
+    return { first: i, count: count, tail: list[i], list: list };
+  }
+
+  function line(ctx, x0, y0, x1, y1) {
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    ctx.lineTo(x1, y1);
+    ctx.stroke();
+  }
+
+  function dot(ctx, x, y, r) {
+    ctx.beginPath();
+    ctx.arc(x, y, Math.max(0, r), 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function rand(a, b, c) {
+    const n = Math.sin(a * 12.9898 + b * 78.233 + c * 37.719) * 43758.5453;
+    return n - Math.floor(n);
+  }
+
+  function drawTrail(ctx, m, path, t, timing) {
+    const s = m.s;
+    const begin = timing ? timing.start : START, swipe = timing ? timing.swipe : SWIPE;
+    if (!s.swipe_trail || t < begin) return;
+    const tNow = t - begin;
+    const data = samplesFor(m, path, swipe);
+    const style = s.trail_style, w = s.trail_width_dp;
+    const len = s.trail_length_percent / 100;
+    const fire = style === 'fire';
+    const burn = fire ? Math.max(0, tNow - swipe) / FIRE_OUT : 0;
+    if (burn >= 1) return;
+    const v = visible(data, tNow, swipe, TAIL_DELAY * len, (fire ? FIRE_LENGTH : LINE_LENGTH) * len, fire ? FIRE_POINTS : TRAIL_POINTS);
+    if (!v) return;
+    const color = colors(m);
+    const list = v.list, first = v.first, count = v.count, head = list[count - 1];
+    const span = Math.max(1, count - first - 1);
+    let px = v.tail.x, py = v.tail.y;
+    ctx.save();
+    ctx.lineCap = 'round';
+
+    if (style === 'pixel') {
+      const size = 3 + w * 0.9;
+      for (let i = first; i < count; i++) {
+        const f = (i - first + 1) / Math.max(1, count - first);
+        const x = i === first ? v.tail.x : list[i].x, y = i === first ? v.tail.y : list[i].y;
+        ctx.fillStyle = TK.css(color(f), 230 * f / 255);
+        ctx.fillRect(x - size / 2, y - size / 2, size, size);
+      }
+    } else if (style === 'dashed') {
+      ctx.lineWidth = 1.5 + w * 0.8;
+      for (let i = first + 1; i < count; i++) {
+        const f = (i - first) / span, x = list[i].x, y = list[i].y;
+        if (i % 3 === 0) {
+          ctx.strokeStyle = TK.css(color(f), 200 * f / 255);
+          line(ctx, px, py, x, y);
+        }
+        px = x;
+        py = y;
+      }
+    } else if (style === 'wavy') {
+      drawWavy(ctx, m, v, color);
+    } else if (fire) {
+      drawFire(ctx, m, v, tNow, burn);
+    } else {
+      for (let i = first + 1; i < count; i++) {
+        const f = (i - first) / span, x = list[i].x, y = list[i].y;
+        ctx.strokeStyle = TK.css(color(f), 200 * f / 255);
+        ctx.lineWidth = (1.5 + 5 * f) * (w / 4);
+        line(ctx, px, py, x, y);
+        px = x;
+        py = y;
+      }
+      ctx.fillStyle = TK.css(color(1));
+      dot(ctx, head.x, head.y, 4.5 * (w / 4));
+    }
+    ctx.restore();
+  }
+
+  // Vlnky kolem drahy; faze od zacatku tahu, takze vlny stoji na miste.
+  function drawWavy(ctx, m, v, color) {
+    const w = m.s.trail_width_dp, list = v.list;
+    let before = 0;
+    for (let i = 1; i <= v.first; i++) before += Math.hypot(list[i].x - list[i - 1].x, list[i].y - list[i - 1].y);
+    before -= Math.hypot(list[v.first].x - v.tail.x, list[v.first].y - v.tail.y);
+    let total = 0, px = v.tail.x, py = v.tail.y;
+    for (let i = v.first + 1; i < v.count; i++) {
+      total += Math.hypot(list[i].x - px, list[i].y - py);
+      px = list[i].x;
+      py = list[i].y;
+    }
+    const step = 3, wave = 24 + w * 1.5, amp = 3 + w * 0.7;
+    ctx.lineWidth = 1.5 + w * 0.7;
+    px = v.tail.x;
+    py = v.tail.y;
+    let baseX = px, baseY = py, outX = px, outY = py, done = 0, next = step;
+    for (let i = v.first + 1; i < v.count; i++) {
+      const x = list[i].x, y = list[i].y;
+      const seg = Math.hypot(x - px, y - py);
+      while (seg > 0 && next <= done + seg) {
+        const q = (next - done) / seg;
+        const bx = px + (x - px) * q, by = py + (y - py) * q;
+        const dx = bx - baseX, dy = by - baseY, length = Math.hypot(dx, dy);
+        if (length > 0) {
+          const flat = Math.max(0, Math.min(1, (total - next) / wave, 2 * next / wave));
+          const off = amp * flat * Math.sin((before + next) / wave * 2 * Math.PI);
+          const ox = bx - dy / length * off, oy = by + dx / length * off;
+          const f = clamp(next / Math.max(1, total));
+          ctx.strokeStyle = TK.css(color(f), (70 + 160 * f) / 255);
+          line(ctx, outX, outY, ox, oy);
+          outX = ox;
+          outY = oy;
+        }
+        baseX = bx;
+        baseY = by;
+        next += step;
+      }
+      done += seg;
+      px = x;
+      py = y;
+    }
+    ctx.strokeStyle = TK.css(color(1), 230 / 255);
+    line(ctx, outX, outY, px, py);
+    ctx.fillStyle = TK.css(color(1));
+    dot(ctx, px, py, (7 + w * 0.8) * 2 / 3);
+  }
+
+  function drawFire(ctx, m, v, now, burn) {
+    const dn = m.s.trail_width_dp / 4;
+    const list = v.list;
+    const span = Math.max(1, v.count - v.first - 1);
+    const bucket = Math.floor(now / FIRE_FLICKER);
+    const life = 1 - burn;
+    let px = v.tail.x, py = v.tail.y;
+    for (let i = v.first + 1; i < v.count; i++) {
+      const f = (i - v.first) / span;
+      const heat = f * f * life;
+      const x = list[i].x, y = list[i].y;
+      const flick = 0.75 + 0.5 * rand(bucket, i, 7);
+      const col = heat > 0.5 ? TK.mix(FIRE_MID, FIRE_HOT, (heat - 0.5) * 2) : TK.mix(FIRE_COLD, FIRE_MID, heat * 2);
+      ctx.strokeStyle = TK.css(col, 230 * heat / 255);
+      ctx.lineWidth = (1.2 + 4.5 * heat) * dn * flick;
+      line(ctx, px, py, x, y);
+      if (heat > 0.12 && i % 2 === 0) {
+        const rise = heat * (3 + 11 * rand(bucket, i, 8)) * dn;
+        const sway = (rand(bucket, i, 9) - 0.5) * 6 * dn * heat;
+        ctx.fillStyle = TK.css(col, 200 * heat / 255);
+        dot(ctx, x + sway, y - rise, (1 + 3 * heat) * dn * flick);
+      }
+      px = x;
+      py = y;
+    }
+    const size = dn * (0.5 + 0.5 * life);
+    ctx.fillStyle = TK.css(FIRE_MID, 150 * life / 255);
+    dot(ctx, px, py, (8 + 2 * rand(bucket, 0, 10)) * size);
+    ctx.fillStyle = TK.css(FIRE_HOT, 230 * life / 255);
+    dot(ctx, px, py, 5 * size);
+    ctx.fillStyle = TK.css([255, 255, 255], life);
+    dot(ctx, px, py, 2.4 * size);
+    ctx.fillStyle = TK.css(FIRE_MID, 220 * life / 255);
+    for (let j = 0; j < 3; j++) {
+      const h = (7 + 10 * rand(bucket, j, 11)) * dn * life;
+      const sx = (rand(bucket, j, 12) - 0.5) * 10 * dn;
+      dot(ctx, px + sx, py - h, (1.6 + 1.6 * rand(bucket, j, 13)) * dn * life);
+    }
+  }
+
+  /* ----------------------------------------------------- cara "Kresleni" */
+
+  function drawnStroke(ctx, m, points) {
+    ctx.strokeStyle = TK.css(TK.col(m.s.trace_key_color, m.th.accent));
+    ctx.lineWidth = 1.5 + m.s.trail_width_dp * 1.1;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    points.forEach(function (p, i) {
+      if (i) ctx.lineTo(p.x, p.y);
+      else ctx.moveTo(p.x, p.y);
+    });
+    ctx.stroke();
+  }
+
+  // Dokud cara stoji, lezi na klavesach pod znaky (vraci body), jinak null.
+  function drawnPoints(m, path, t, timing) {
+    if (m.s.trail_extra !== 'draw') return null;
+    const begin = timing ? timing.start : START, swipe = timing ? timing.swipe : SWIPE;
+    const tNow = t - begin;
+    if (tNow < 0 || tNow >= swipe + DRAWN_HOLD) return null;
+    const data = samplesFor(m, path, swipe);
+    return data.list.slice(0, Math.floor(Math.min(tNow, swipe) / SAMPLE_MS) + 1);
+  }
+
+  // Pak cela odjede po sve draze do klavesy Smazat a za okraj.
+  function drawDrawnRide(ctx, m, path, t, timing) {
+    if (m.s.trail_extra !== 'draw') return;
+    const begin = timing ? timing.start : START, swipe = timing ? timing.swipe : SWIPE;
+    const ride = (t - begin - swipe - DRAWN_HOLD) / DRAWN_RIDE;
+    if (ride < 0 || ride >= 1) return;
+    const list = samplesFor(m, path, swipe).list;
+    const key = m.L.keys.find(function (k) { return k.kind === 'back'; }) || m.L.keys[m.L.keys.length - 1];
+    const x = key.vx + key.vw / 2, y = key.y + key.h / 2, width = m.W || TK.WIDTH;
+    const beyond = 1.5 + m.s.trail_width_dp * 1.1 + 8;
+    const route = list.concat([{ x: x, y: y }, { x: x > width / 2 ? width + beyond : -beyond, y: y }]);
+    let own = 0, total = 0;
+    for (let i = 1; i < route.length; i++) {
+      const seg = Math.hypot(route[i].x - route[i - 1].x, route[i].y - route[i - 1].y);
+      total += seg;
+      if (i < list.length) own += seg;
+    }
+    ctx.save();
+    ctx.setLineDash([own, total + own]);
+    ctx.lineDashOffset = -ease(ride) * total;
+    drawnStroke(ctx, m, route);
+    ctx.restore();
+  }
+
+  /* --------------------------------------------------- po uspesnem slove */
 
   function drawPixels(ctx, m, path, after) {
     const glow = TK.col(m.s.glow_color, m.th.accent);
@@ -174,8 +461,7 @@
     const s = m.s;
     const color = TK.col(s.glow_color, m.th.accent);
     const color2 = TK.col(s.glow_color2, color);
-    const size = 19 * s.key_text_percent / 100;
-    ctx.font = TK.fontCss(s, s.label_weight, size);
+    ctx.font = TK.fontCss(s, s.label_weight, 19 * s.key_text_percent / 100);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const word = (m.word || SUGGEST[1]).split('');
@@ -183,25 +469,21 @@
     const widths = word.map(function (c) { return ctx.measureText(c).width; });
     const total = widths.reduce(function (a, b) { return a + b; }, 0);
     const shrink = Math.min(1, (width - (m.W ? 8 : 40)) / (total * 1.5));
-    const pop = 1 + 0.5 * pulse(after - 450, 130, 100, 300);
+    const scale = shrink * (1 + 0.5 * pulse(after - 450, 130, 100, 300));
     const wy = Math.max(m.L.bar / 2, (Number(s.word_y) || 0) * m.L.height);
     const wx = (s.word_x === undefined ? 0.5 : Number(s.word_x)) * width;
-    const scale = shrink * pop;
     let x = Math.min(width - total * scale / 2, Math.max(total * scale / 2, wx)) - total * scale / 2;
     word.forEach(function (c, i) {
       const k = m.L.keys[path.stops[i].i];
       const from = { x: k.x + k.w / 2, y: k.y + k.h / 2 };
       const to = { x: x + widths[i] * scale / 2, y: wy };
       x += widths[i] * scale;
-      const out = ease(after / 450);
-      const back = ease((after - 700) / 650);
-      const q = out * (1 - back);
+      const q = ease(after / 450) * (1 - ease((after - 700) / 650));
       const alpha = 1 - clamp((after - 1350) / 300);
-      const mixed = [0, 1, 2].map(function (j) { return color[j] + (color2[j] - color[j]) * (i / word.length); });
       ctx.save();
       ctx.translate(from.x + (to.x - from.x) * q, from.y + (to.y - from.y) * q);
       ctx.scale(1 + (scale - 1) * q, 1 + (scale - 1) * q);
-      ctx.fillStyle = TK.css(mixed, alpha);
+      ctx.fillStyle = TK.css(TK.mix(color, color2, i / word.length), alpha);
       ctx.shadowColor = TK.css(m.th.bg, alpha);
       ctx.shadowBlur = 6;
       ctx.fillText(c, 0, 0);
@@ -209,64 +491,32 @@
     });
   }
 
-  // Nakreslena draha vydrzi a pak odjede do klavesy Smazat a za okraj.
-  function drawDrawn(ctx, m, path, after) {
-    if (m.s.trail_extra !== 'draw' || after < 0) return;
-    const back = m.L.keys.find(function (k) { return k.kind === 'back'; }) || m.L.keys[m.L.keys.length - 1];
-    const ride = ease((after - 2500) / 800);
-    if (ride >= 1) return;
-    const target = { x: (m.W || TK.WIDTH) + 60, y: back.y + back.h / 2 };
-    ctx.strokeStyle = TK.css(TK.col(m.s.trace_key_color, m.th.accent), 0.9);
-    ctx.lineWidth = 1.5 + m.s.trail_width_dp * 1.1;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.beginPath();
-    path.points.forEach(function (p, i) {
-      // Zacatek cary se za koncem tahne postupne.
-      const q = ease(ride * 1.8 - 0.8 * (1 - p.d / path.length));
-      const x = p.x + (target.x - p.x) * q, y = p.y + (target.y - p.y) * q;
-      if (i) ctx.lineTo(x, y);
-      else ctx.moveTo(x, y);
-    });
-    ctx.stroke();
-  }
-
-  function drawFinger(ctx, p, r) {
-    ctx.fillStyle = 'rgba(255,255,255,.55)';
-    ctx.strokeStyle = 'rgba(0,0,0,.35)';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-  }
-
-  TK.anim = {
-    buildPath: buildPath, pointAt: pointAt, effects: effects, drawTrail: drawTrail, drawPixels: drawPixels,
-    drawGhost: drawGhost, drawDrawn: drawDrawn, drawFinger: drawFinger
-  };
-
-  function frame(ctx, m, path, t) {
-    const after = t - END;
-    TK.draw(ctx, m, effects(m, path, t));
-    let words = null;
-    if (after >= 0) words = SUGGEST;
-    else if (t > START + SWIPE * 0.55) words = ['', 'kláves…', ''];
-    else if (t > START + SWIPE * 0.2) words = ['', 'kl…', ''];
-    TK.drawBar(ctx, m, words);
-    drawDrawn(ctx, m, path, after);
+  /** Jeden snimek tahu: klavesnice, radek nahore (`bar`), ocas a efekty. */
+  function scene(ctx, m, path, t, timing, bar) {
+    const end = timing ? timing.start + timing.swipe : START + SWIPE;
+    const after = t - end;
+    const drawn = drawnPoints(m, path, t, timing);
+    TK.draw(ctx, m, effects(m, path, t, timing), drawn && function () { drawnStroke(ctx, m, drawn); });
+    bar();
+    drawDrawnRide(ctx, m, path, t, timing);
     if (m.s.glow_style === 'pixel') drawPixels(ctx, m, path, after);
-    if (t >= START && after < 750) {
-      const head = ease((t - START) / SWIPE) * path.length;
-      drawTrail(ctx, m, path, head, after < 0 ? 1 : clamp(1 - after / 750), t);
-      if (after < 0) {
-        drawFinger(ctx, pointAt(path, head), 11);
-      }
-    }
+    drawTrail(ctx, m, path, t, timing);
     if (m.s.glow_style === 'ghost') drawGhost(ctx, m, path, after);
   }
 
-  /** Spusti smycku ukazky na platne; vraci { replay, stop }. */
+  TK.anim = { buildPath: buildPath, pointAt: pointAt, scene: scene };
+
+  function frame(ctx, m, path, t) {
+    scene(ctx, m, path, t, null, function () {
+      let words = null;
+      if (t >= START + SWIPE) words = SUGGEST;
+      else if (t > START + SWIPE * 0.55) words = ['', 'kláves…', ''];
+      else if (t > START + SWIPE * 0.2) words = ['', 'kl…', ''];
+      TK.drawBar(ctx, m, words);
+    });
+  }
+
+  /** Spusti smycku ukazky na platne; vraci { replay, stop, seek }. */
   TK.play = function (canvas, raw) {
     const m = TK.model(raw);
     const path = buildPath(m);
@@ -279,7 +529,7 @@
       if (start === null) start = now;
       let t = (now - start) % CYCLE;
       // Bez animaci: jeden nehybny snimek, prehraje se jen na tlacitko.
-      if (still && !manual) t = END + 800;
+      if (still && !manual) t = START + SWIPE + 800;
       const ctx = TK.fit(canvas, m);
       if (ctx) frame(ctx, m, path, t);
       if (still && manual && now - start >= CYCLE - 50) manual = false;

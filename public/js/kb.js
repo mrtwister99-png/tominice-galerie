@@ -274,11 +274,12 @@
   }
 
   // Jedna klavesa; `e` jsou docasne efekty: trace/done/press (0..1), rot, lift.
-  function drawKey(ctx, m, k, e) {
+  // `overlay` kresli pres plochu klavesy, ale pod znak (cara "Kresleni").
+  function drawKey(ctx, m, k, e, overlay) {
     const s = m.s, th = m.th, L = m.L;
     const cx = k.vx + k.vw / 2;
     const cy = k.y + k.h / 2;
-    const scale = 1 - 0.06 * (e.press || 0);
+    const scale = e.scale || 1 - 0.06 * (e.press || 0);
     const hw = Math.max(1, (k.vw / 2 - L.padX) * scale);
     const hh = Math.max(1, (k.h / 2 - L.padY) * scale);
     const r = s.key_radius_dp;
@@ -287,9 +288,9 @@
     const digitOwn = k.digit && (s.digit_key_color || s.digit_key_color2);
     const filled = !!(s.custom_key || s.theme !== 'custom' || digitOwn ||
       (s.key_color2 && (isChar || k.kind === 'space')) || k.kind === 'enter');
-    const lift = -(e.lift || 0) * k.h * 0.3;
+    const lift = -(e.shift || 0) * k.h;
 
-    if (lift < 0) {
+    if (lift !== 0) {
       roundRect(ctx, cx - hw, cy - hh, hw * 2, hh * 2, r);
       ctx.fillStyle = css(th.keyShadow, 0.6);
       ctx.fill();
@@ -321,10 +322,17 @@
     // Projeta klavesa a zvyrazneni po tahu.
     const traceColor = col(s.trace_key_color, th.accent);
     const doneColor = col(s.glow_color, th.accent);
-    if (e.trace > 0) {
+    const trace = e.trace || 0;
+    const drawing = s.trail_extra === 'draw';
+    if (trace > 0 && !drawing) {
+      const own = col(s.trace_key_color, null);
+      const second = own && s.color2_swipe === 'grad' ? s.trace_key_color2 : '';
       roundRect(ctx, cx - hw, cy - hh, hw * 2, hh * 2, r);
-      ctx.fillStyle = css(traceColor, (filled ? 0.75 : 0.35) * e.trace);
+      ctx.save();
+      ctx.globalAlpha = (own ? 1 : 0.55) * trace;
+      ctx.fillStyle = second ? grad(ctx, cx, cy, hw, hh, s.trace_key_grad_dir, own, second) : css(traceColor);
       ctx.fill();
+      ctx.restore();
     }
     if (e.done > 0) {
       roundRect(ctx, cx - hw, cy - hh, hw * 2, hh * 2, r);
@@ -349,7 +357,11 @@
       oc = col(s.outline_color, s.outline_color2 ? mix(th.bg, th.text, 0.2) : null);
       oc2 = s.outline_color2;
     }
-    if (e.trace > 0.5 && s.trace_outline_color) { oc = col(s.trace_outline_color, oc); oc2 = s.trace_outline_color2; }
+    const traceOutline = col(s.trace_outline_color, null);
+    if (!special && trace > 0 && traceOutline) {
+      oc = oc ? mix(oc, traceOutline, trace) : traceOutline;
+      oc2 = trace > 0.5 ? s.trace_outline_color2 : oc2;
+    }
     if (e.done > 0.5 && s.outline_passed_color) { oc = col(s.outline_passed_color, oc); oc2 = s.outline_passed_color2; }
     if (e.tap > 0.4 && s.outline_tap_color) { oc = col(s.outline_tap_color, oc); oc2 = s.outline_tap_color2; }
     if (oc) {
@@ -362,10 +374,22 @@
 
     let fg = k.digit && s.digit_text_color ? col(s.digit_text_color, th.text) : th.text;
     if (k.kind === 'enter') fg = th.onAccent;
-    if (e.trace > 0.5) fg = col(s.trace_text_color, filled ? (lum(traceColor) > 0.55 ? INK : WHITE) : fg);
+    if (trace > 0) {
+      if (!drawing) fg = mix(fg, th.onAccent, 0.55 * trace);
+      const traceText = col(s.trace_text_color, null);
+      if (traceText) fg = mix(fg, traceText, trace);
+    }
     if (e.done > 0.3) fg = col(s.passed_text_color, lum(doneColor) > 0.55 ? INK : WHITE);
     if (e.textColor) fg = e.textColor;
     if (e.tap > 0.4) fg = col(s.tap_text_color, e.tapFill ? (lum(e.tapColor) > 0.55 ? INK : WHITE) : fg);
+
+    if (overlay) {
+      ctx.save();
+      roundRect(ctx, cx - hw, cy - hh, hw * 2, hh * 2, r);
+      ctx.clip();
+      overlay();
+      ctx.restore();
+    }
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
@@ -377,7 +401,7 @@
       const tx = cx + (at[0] - 0.5) * 2 * Math.max(0, hw - size * 0.3 - 2);
       const ty = cy + (at[1] - 0.5) * 2 * Math.max(0, hh - size * 0.36 - 2);
       const second = k.digit ? s.digit_text_color2 : s.text_color2;
-      ctx.fillStyle = second && !(e.trace > 0.5) && !(e.done > 0.3) ?
+      ctx.fillStyle = second && !(trace > 0.5) && !(e.done > 0.3) ?
         grad(ctx, tx, ty, size * 0.45, size * 0.4, k.digit ? s.digit_text_grad_dir : s.text_grad_dir, fg, second) : css(fg);
       ctx.save();
       if (e.rot) { ctx.translate(tx, ty); ctx.rotate(e.rot); ctx.translate(-tx, -ty); }
@@ -408,7 +432,7 @@
 
   function drawHint(ctx, m, k, e) {
     const s = m.s, th = m.th, L = m.L;
-    const cx = k.vx + k.vw / 2, cy = k.y + k.h / 2 - (e.lift || 0) * k.h * 0.3;
+    const cx = k.vx + k.vw / 2, cy = k.y + k.h / 2 - (e.shift || 0) * k.h;
     const hw = k.vw / 2 - L.padX, hh = k.h / 2 - L.padY;
     const at = lockOf(s.hint_locks, k.code, s.key_hint_x, s.key_hint_y);
     const fx = Math.min(1, Math.abs(2 * at[0] - 1)), fy = Math.min(1, Math.abs(2 * at[1] - 1));
@@ -427,7 +451,7 @@
 
   const NONE = {};
 
-  TK.draw = function (ctx, m, fx) {
+  TK.draw = function (ctx, m, fx, overlay) {
     const s = m.s, th = m.th, L = m.L, width = m.W || W;
     const second = s.background_color2;
     ctx.fillStyle = second ? grad(ctx, width / 2, L.height / 2, width / 2, L.height / 2, s.bg_grad_dir, th.bg, second) : css(th.bg);
@@ -438,7 +462,7 @@
     }
     L.keys.forEach(function (k, i) {
       const e = (fx && fx.get(i)) || NONE;
-      drawKey(ctx, m, k, e);
+      drawKey(ctx, m, k, e, overlay);
     });
     if (s.key_hints) {
       L.keys.forEach(function (k, i) {

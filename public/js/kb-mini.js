@@ -27,7 +27,7 @@
       return { kind: 'char', c: c, x: x, y: y, w: KEY_W, h: KEY_H, vx: x, vw: KEY_W, digit: false, odd: i % 2 === 1, code: c.toLowerCase().codePointAt(0), hint: '' };
     });
     return {
-      s: s, th: m.th, W: SIDE, word: WORD, trailScale: 0.6,
+      s: s, th: m.th, W: SIDE, word: WORD,
       L: { keys: keys, rowH: KEY_H, unit: KEY_W, bar: BAR, height: SIDE, rowTops: [BAR], padX: s.key_gap_dp / 2, padY: Math.min(s.row_gap_dp / 2, 4) }
     };
   }
@@ -114,20 +114,13 @@
   function drawSwipe(ctx, m, path, now) {
     const t = now % SWIPE_CYCLE;
     const after = t - END;
-    const timing = { start: START, swipe: SWIPE, end: END };
-    const head = ease((t - START) / SWIPE) * path.length;
-    TK.draw(ctx, m, TK.anim.effects(m, path, t, timing));
-    let text = '';
-    if (after >= 0) text = WORD.toLowerCase();
-    else if (t > START) text = WORD.slice(0, path.stops.filter(function (p) { return p.d <= head + 0.5; }).length);
-    wordBar(ctx, m, text, after >= 0);
-    TK.anim.drawDrawn(ctx, m, path, after);
-    if (m.s.glow_style === 'pixel') TK.anim.drawPixels(ctx, m, path, after);
-    if (t >= START && after < 750) {
-      TK.anim.drawTrail(ctx, m, path, head, after < 0 ? 1 : clamp(1 - after / 750), t);
-      if (after < 0) TK.anim.drawFinger(ctx, TK.anim.pointAt(path, head), 8);
-    }
-    if (m.s.glow_style === 'ghost') TK.anim.drawGhost(ctx, m, path, after);
+    TK.anim.scene(ctx, m, path, t, { start: START, swipe: SWIPE }, function () {
+      let text = '';
+      const head = ease((t - START) / SWIPE) * path.length;
+      if (after >= 0) text = WORD.toLowerCase();
+      else if (t > START) text = WORD.slice(0, path.stops.filter(function (p) { return p.d <= head + 0.5; }).length);
+      wordBar(ctx, m, text, after >= 0);
+    });
   }
 
   /* ------------------------------------------------------------ smycka */

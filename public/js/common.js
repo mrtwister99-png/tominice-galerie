@@ -524,6 +524,32 @@
     });
   }
 
+  /* ------------------------------------------------------- zobrazeni hesla */
+
+  function wirePasswords() {
+    document.querySelectorAll('input[type="password"]').forEach(function (input) {
+      const wrap = document.createElement('div');
+      wrap.className = 'pw-wrap';
+      input.parentNode.insertBefore(wrap, input);
+      wrap.appendChild(input);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'pw-toggle';
+      function show(visible) {
+        input.type = visible ? 'text' : 'password';
+        btn.textContent = visible ? 'Skrýt' : 'Zobrazit';
+        btn.setAttribute('aria-pressed', String(visible));
+      }
+      btn.addEventListener('click', function () { show(input.type === 'password'); });
+      // Po odeslani nebo zavreni okna se heslo zase schova.
+      if (input.form) input.form.addEventListener('reset', function () { show(false); });
+      const dialog = input.closest('dialog');
+      if (dialog) dialog.addEventListener('close', function () { show(false); });
+      show(false);
+      wrap.appendChild(btn);
+    });
+  }
+
   /* --------------------------------------------------------------- startup */
 
   function startup() {
@@ -531,6 +557,7 @@
     buildDialogs();
     applyAuth();
     wireDialogs();
+    wirePasswords();
     TG.me();
 
     const params = new URLSearchParams(location.search);
