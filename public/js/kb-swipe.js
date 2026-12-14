@@ -24,9 +24,11 @@
   }
 
   // Draha prstu: Catmull-Rom pres stredy klaves, predpocitana na body s ujetou delkou.
-  function buildPath(m) {
-    const stops = WORD.split('').map(function (c) {
-      const i = m.L.keys.findIndex(function (k) { return k.c === c; });
+  function buildPath(m, indexes) {
+    const order = indexes || WORD.split('').map(function (c) {
+      return m.L.keys.findIndex(function (k) { return k.c === c; });
+    });
+    const stops = order.map(function (i) {
       const k = m.L.keys[i];
       return { i: i, x: k.x + k.w / 2, y: k.y + k.h / 2 };
     });
@@ -70,7 +72,7 @@
     if (!s.swipe_trail || fade <= 0) return;
     const first = TK.col(s.trail_color, m.th.accent);
     const second = TK.col(s.trail_color2, first);
-    const length = Math.min(293 * s.trail_length_percent / 100, head);
+    const length = Math.min(293 * (m.trailScale || 1) * s.trail_length_percent / 100, head);
     const width = s.trail_width_dp * 1.6;
     const style = s.trail_style;
     const step = style === 'pixel' ? Math.max(4, width * 0.8) : style === 'fire' ? 4 : style === 'dashed' ? 3 : 2.5;
@@ -112,27 +114,28 @@
   }
 
   // Efekty po zvednuti prstu (glow_style) a doplnky stopy (trail_extra).
-  function effects(m, path, t) {
+  function effects(m, path, t, timing) {
     const s = m.s, fx = new Map();
+    const begin = timing ? timing.start : START, length = timing ? timing.swipe : SWIPE, end = begin + length;
     function at(i) {
       if (!fx.has(i)) fx.set(i, {});
       return fx.get(i);
     }
-    const head = ease((t - START) / SWIPE) * path.length;
-    if (t >= START) {
+    const head = ease((t - begin) / length) * path.length;
+    if (t >= begin) {
       path.stops.forEach(function (stop, n) {
         if (stop.d > head + 0.5) return;
-        const a = t < END ? 1 : clamp(1 - (t - END) / 750);
+        const a = t < end ? 1 : clamp(1 - (t - end) / 750);
         const e = at(stop.i);
         e.trace = Math.max(e.trace || 0, a);
         if (s.trail_lift) e.lift = Math.max(e.lift || 0, a * 0.4);
-        const reach = START + SWIPE * (n / (path.stops.length - 1));
+        const reach = begin + length * (n / (path.stops.length - 1));
         if (s.trail_extra === 'press') e.press = Math.max(e.press || 0, pulse(t - reach, 80, 40, 200));
-        if (s.trail_extra === 'wave') e.press = Math.max(e.press || 0, pulse(t - END - n * 60, 100, 40, 200));
-        if (s.trail_extra === 'domino') e.lift = Math.max(e.lift || 0, pulse(t - END - 100 - n * 80, 110, 20, 180));
+        if (s.trail_extra === 'wave') e.press = Math.max(e.press || 0, pulse(t - end - n * 60, 100, 40, 200));
+        if (s.trail_extra === 'domino') e.lift = Math.max(e.lift || 0, pulse(t - end - 100 - n * 80, 110, 20, 180));
       });
     }
-    const after = t - END;
+    const after = t - end;
     if (after < 0) return fx;
     const glow = TK.col(s.glow_color, m.th.accent);
     path.stops.forEach(function (stop, n) {
@@ -175,15 +178,16 @@
     ctx.font = TK.fontCss(s, s.label_weight, size);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const word = SUGGEST[1].split('');
+    const word = (m.word || SUGGEST[1]).split('');
+    const width = m.W || TK.WIDTH;
     const widths = word.map(function (c) { return ctx.measureText(c).width; });
     const total = widths.reduce(function (a, b) { return a + b; }, 0);
-    const shrink = Math.min(1, (TK.WIDTH - 40) / (total * 1.5));
+    const shrink = Math.min(1, (width - (m.W ? 8 : 40)) / (total * 1.5));
     const pop = 1 + 0.5 * pulse(after - 450, 130, 100, 300);
     const wy = Math.max(m.L.bar / 2, (Number(s.word_y) || 0) * m.L.height);
-    const wx = (s.word_x === undefined ? 0.5 : Number(s.word_x)) * TK.WIDTH;
+    const wx = (s.word_x === undefined ? 0.5 : Number(s.word_x)) * width;
     const scale = shrink * pop;
-    let x = Math.min(TK.WIDTH - total * scale / 2, Math.max(total * scale / 2, wx)) - total * scale / 2;
+    let x = Math.min(width - total * scale / 2, Math.max(total * scale / 2, wx)) - total * scale / 2;
     word.forEach(function (c, i) {
       const k = m.L.keys[path.stops[i].i];
       const from = { x: k.x + k.w / 2, y: k.y + k.h / 2 };
@@ -208,10 +212,10 @@
   // Nakreslena draha vydrzi a pak odjede do klavesy Smazat a za okraj.
   function drawDrawn(ctx, m, path, after) {
     if (m.s.trail_extra !== 'draw' || after < 0) return;
-    const back = m.L.keys.find(function (k) { return k.kind === 'back'; });
+    const back = m.L.keys.find(function (k) { return k.kind === 'back'; }) || m.L.keys[m.L.keys.length - 1];
     const ride = ease((after - 2500) / 800);
     if (ride >= 1) return;
-    const target = { x: TK.WIDTH + 60, y: back.y + back.h / 2 };
+    const target = { x: (m.W || TK.WIDTH) + 60, y: back.y + back.h / 2 };
     ctx.strokeStyle = TK.css(TK.col(m.s.trace_key_color, m.th.accent), 0.9);
     ctx.lineWidth = 1.5 + m.s.trail_width_dp * 1.1;
     ctx.lineCap = 'round';
@@ -227,6 +231,21 @@
     ctx.stroke();
   }
 
+  function drawFinger(ctx, p, r) {
+    ctx.fillStyle = 'rgba(255,255,255,.55)';
+    ctx.strokeStyle = 'rgba(0,0,0,.35)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  TK.anim = {
+    buildPath: buildPath, pointAt: pointAt, effects: effects, drawTrail: drawTrail, drawPixels: drawPixels,
+    drawGhost: drawGhost, drawDrawn: drawDrawn, drawFinger: drawFinger
+  };
+
   function frame(ctx, m, path, t) {
     const after = t - END;
     TK.draw(ctx, m, effects(m, path, t));
@@ -241,14 +260,7 @@
       const head = ease((t - START) / SWIPE) * path.length;
       drawTrail(ctx, m, path, head, after < 0 ? 1 : clamp(1 - after / 750), t);
       if (after < 0) {
-        const p = pointAt(path, head);
-        ctx.fillStyle = 'rgba(255,255,255,.55)';
-        ctx.strokeStyle = 'rgba(0,0,0,.35)';
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, 11, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
+        drawFinger(ctx, pointAt(path, head), 11);
       }
     }
     if (m.s.glow_style === 'ghost') drawGhost(ctx, m, path, after);

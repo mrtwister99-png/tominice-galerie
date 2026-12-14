@@ -52,6 +52,9 @@ article.card { padding: 8px; border: 1px solid #FFFFFF33; cursor: pointer; }
 article.card:hover, article.card:focus-visible { border: 2px solid var(--accent); padding: 7px; outline: none; }
 article.manage-card { cursor: default; }
 .kb-canvas { display: block; width: 100%; height: auto; border-radius: 12px; }
+.kb-combo { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 6px; align-items: center; }
+.kb-side { display: flex; flex-direction: column; gap: 6px; }
+.kb-mini { display: block; width: 100%; aspect-ratio: 1; border-radius: 10px; }
 .no-preview { padding: 40px 12px; border-radius: 12px; background: var(--field); color: var(--dim); text-align: center; }
 .card-body { padding: 10px 6px 4px; }
 .card-title-row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
@@ -60,7 +63,7 @@ article.manage-card { cursor: default; }
 .card-author { margin: 2px 0 8px; }
 .card-actions, .detail-actions, .actions, .form-actions, .profile-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
 .card-actions .btn, .detail-actions .btn { flex: 1 1 auto; }
-.hero-card { max-width: 520px; margin: 0 auto; }
+.hero-card { max-width: 640px; margin: 0 auto; }
 .hero-card canvas { cursor: pointer; }
 .hero-card .form-note { text-align: center; margin: 0; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; padding: 0; margin: 10px 0; }

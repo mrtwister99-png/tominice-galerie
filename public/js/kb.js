@@ -332,6 +332,12 @@
       ctx.fill();
     }
 
+    if (e.tap > 0 && e.tapFill) {
+      roundRect(ctx, cx - hw, cy - hh, hw * 2, hh * 2, r);
+      ctx.fillStyle = css(e.tapColor, e.tapFill * e.tap);
+      ctx.fill();
+    }
+
     // Obrys.
     let oc = null, oc2 = '';
     if (special) {
@@ -345,6 +351,7 @@
     }
     if (e.trace > 0.5 && s.trace_outline_color) { oc = col(s.trace_outline_color, oc); oc2 = s.trace_outline_color2; }
     if (e.done > 0.5 && s.outline_passed_color) { oc = col(s.outline_passed_color, oc); oc2 = s.outline_passed_color2; }
+    if (e.tap > 0.4 && s.outline_tap_color) { oc = col(s.outline_tap_color, oc); oc2 = s.outline_tap_color2; }
     if (oc) {
       const w = Math.min(6, Math.max(1, Number(s.outline_width_dp) || 2));
       roundRect(ctx, cx - hw + w / 2, cy - hh + w / 2, hw * 2 - w, hh * 2 - w, r - w / 2);
@@ -358,6 +365,7 @@
     if (e.trace > 0.5) fg = col(s.trace_text_color, filled ? (lum(traceColor) > 0.55 ? INK : WHITE) : fg);
     if (e.done > 0.3) fg = col(s.passed_text_color, lum(doneColor) > 0.55 ? INK : WHITE);
     if (e.textColor) fg = e.textColor;
+    if (e.tap > 0.4) fg = col(s.tap_text_color, e.tapFill ? (lum(e.tapColor) > 0.55 ? INK : WHITE) : fg);
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
@@ -420,10 +428,10 @@
   const NONE = {};
 
   TK.draw = function (ctx, m, fx) {
-    const s = m.s, th = m.th, L = m.L;
+    const s = m.s, th = m.th, L = m.L, width = m.W || W;
     const second = s.background_color2;
-    ctx.fillStyle = second ? grad(ctx, W / 2, L.height / 2, W / 2, L.height / 2, s.bg_grad_dir, th.bg, second) : css(th.bg);
-    ctx.fillRect(0, 0, W, L.height);
+    ctx.fillStyle = second ? grad(ctx, width / 2, L.height / 2, width / 2, L.height / 2, s.bg_grad_dir, th.bg, second) : css(th.bg);
+    ctx.fillRect(0, 0, width, L.height);
     if (s.show_number_row && s.number_divider) {
       ctx.fillStyle = css(th.divider);
       ctx.fillRect(6, (L.rowTops[0] + L.rowTops[1] + L.rowH) / 2, W - 12, 1);
@@ -462,6 +470,8 @@
   };
 
   TK.css = css;
+  TK.mix = mix;
+  TK.luminance = lum;
   TK.col = col;
   TK.fontCss = fontCss;
   TK.WIDTH = W;
@@ -471,13 +481,14 @@
     const width = canvas.clientWidth;
     if (!width) return null;
     const dpr = Math.min(2.5, window.devicePixelRatio || 1);
-    const pw = Math.round(width * dpr), ph = Math.round(width * dpr * m.L.height / W);
+    const dp = m.W || W;
+    const pw = Math.round(width * dpr), ph = Math.round(width * dpr * m.L.height / dp);
     if (canvas.width !== pw || canvas.height !== ph) {
       canvas.width = pw;
       canvas.height = ph;
     }
     const ctx = canvas.getContext('2d');
-    ctx.setTransform(pw / W, 0, 0, pw / W, 0, 0);
+    ctx.setTransform(pw / dp, 0, 0, pw / dp, 0, 0);
     return ctx;
   };
 

@@ -111,7 +111,7 @@
 
   // Nahled se kresli primo z kodu; bez nej radeji nic nevymyslime.
   TG.keyboardPreview = function (item) {
-    if (item && item.style && window.TK) return window.TK.card(item.style, item.title);
+    if (item && item.style && window.TK) return window.TK.combo(window.TK.card(item.style, item.title), item.style);
     const box = document.createElement('div');
     box.className = 'no-preview';
     box.textContent = 'Náhled z kódu není k dispozici';

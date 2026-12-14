@@ -268,7 +268,7 @@
       canvas = element('canvas', 'kb-canvas');
       canvas.setAttribute('role', 'img');
       canvas.setAttribute('aria-label', 'Ukázka psaní tahem na klávesnici ' + item.title);
-      media.appendChild(canvas);
+      media.appendChild(window.TK.combo(canvas, item.style));
     } else {
       media.appendChild(TG.keyboardPreview(item));
     }
@@ -352,6 +352,8 @@
 
   function showHero(item) {
     heroItem = item;
+    const side = document.getElementById('hero-side');
+    side.replaceWith(Object.assign(window.TK.side(item.style), { id: 'hero-side' }));
     heroPills.querySelectorAll('button').forEach(function (btn) {
       btn.setAttribute('aria-pressed', String(btn.dataset.id === String(item.id)));
     });

@@ -7,7 +7,7 @@
 <meta name="description" content="Galerie vlastních vzhledů klávesnice Tomovnice. Offline klávesnice pro Android bez reklam a telemetrie. Vlož kód, stáhni si cizí vzhled.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231B1B1F'/%3E%3Cpath d='M18 4 9 18h6l-2 10 10-15h-6z' fill='%230080FF'/%3E%3C/svg%3E">
 <meta name="theme-color" content="#451515">
-<link rel="stylesheet" href="/css/style.css?v=2">
+<link rel="stylesheet" href="/css/style.css?v=3">
 </head>
 <body>
 <header id="site-header"></header>
@@ -23,9 +23,12 @@
   <section id="hero-section" hidden>
     <h2 class="label">Ukázka psaní tahem</h2>
     <div class="card hero-card">
-      <canvas id="hero-canvas" class="kb-canvas" role="img" aria-label="Ukázka psaní tahem, klepnutím otevřeš detail"></canvas>
+      <div class="kb-combo">
+        <div class="kb-main"><canvas id="hero-canvas" class="kb-canvas" role="img" aria-label="Ukázka psaní tahem, klepnutím otevřeš detail"></canvas></div>
+        <div id="hero-side" class="kb-side"></div>
+      </div>
       <div id="hero-pills" class="pills pills-wrap"></div>
-      <p class="form-note">Klepni na klávesnici pro detail a kód.</p>
+      <p class="form-note">Vpravo nahoře klepání, dole psaní tahem. Klepni na klávesnici pro detail a kód.</p>
     </div>
   </section>
 
@@ -79,9 +82,10 @@
   </div>
 </footer>
 
-<script src="/js/kb.js?v=2" defer></script>
-<script src="/js/kb-swipe.js?v=2" defer></script>
-<script src="/js/common.js?v=2" defer></script>
-<script src="/js/gallery.js?v=2" defer></script>
+<script src="/js/kb.js?v=3" defer></script>
+<script src="/js/kb-swipe.js?v=3" defer></script>
+<script src="/js/kb-mini.js?v=3" defer></script>
+<script src="/js/common.js?v=3" defer></script>
+<script src="/js/gallery.js?v=3" defer></script>
 </body>
 </html>
