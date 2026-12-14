@@ -31,7 +31,7 @@ Deployments → New deployment → From Git:
 
 Kontrola ve Wi-Fi: `http://<IP-telefonu>:3000/api/health` vrátí `{"ok":true}` a `http://<IP-telefonu>:3000` ukáže šest stylů.
 
-Když build spadne na `better-sqlite3`: v Homedroidu otevřít terminál (Alpine), spustit `apk add python3 make g++` a dát **Redeploy**.
+Databázová knihovna `better-sqlite3` má hotový binární soubor v balíčku, takže na telefonu není potřeba Python ani překladač. Vyžaduje Node 22 nebo novější.
 
 ## 4. Veřejná adresa (Cloudflare Tunnel)
 
