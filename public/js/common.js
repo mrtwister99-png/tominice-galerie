@@ -249,7 +249,7 @@
               '<input type="password" id="reg-pass2" name="password2" autocomplete="new-password" minlength="8" required>' +
             '</div>' +
             '<label class="check"><input type="checkbox" id="reg-saved"> Rozumím – kód si opíšu na papír.</label>' +
-            '<p class="hint" style="margin-top:-10px">Kód se zobrazí po dokončení registrace. E-mail tu nemáme.</p>' +
+            '<p class="hint" style="margin-top:-10px">Kód se zobrazí po dokončení registrace. E-mail tu nemáme. <a href="/soukromi" target="_blank" rel="noopener">Co o tobě ukládáme</a></p>' +
             '<p class="form-error" role="alert"></p>' +
             '<button class="btn btn-primary" type="submit">Registrovat</button>' +
           '</form>' +

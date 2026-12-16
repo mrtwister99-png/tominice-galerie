@@ -83,6 +83,9 @@ article.manage-card { cursor: default; }
 .steps { padding: 14px 16px 14px 36px; margin: 0; }
 .steps li { margin: 6px 0; }
 .about-text p { margin: 8px 0; }
+.about-text h2 { font-size: 18px; margin: 18px 0 6px; }
+.about-text ul { padding-left: 20px; margin: 8px 0; }
+.about-text li { margin: 6px 0; }
 .empty { text-align: center; color: var(--dim); background: var(--card); border-radius: 16px; padding: 28px 16px; margin: 10px 0; }
 .author-filter { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .pagination { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px; margin: 14px 0; }
