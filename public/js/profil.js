@@ -45,7 +45,7 @@
     title.textContent = item.title;
     const stars = document.createElement('span');
     stars.className = 'card-stars';
-    stars.textContent = '★ ' + item.star_count;
+    TG.setDiamonds(stars, item.star_count);
     row.appendChild(title);
     row.appendChild(stars);
 
@@ -67,7 +67,7 @@
     deleteBtn.className = 'btn btn-danger btn-small';
     deleteBtn.textContent = 'Smazat';
     deleteBtn.addEventListener('click', async function () {
-      if (!confirm('Smazat klávesnici „' + item.title + '“? Hvězdičky zmizí taky.')) return;
+      if (!confirm('Smazat klávesnici „' + item.title + '“? Diamanty zmizí taky.')) return;
       deleteBtn.disabled = true;
       try {
         await TG.api('/api/keyboards/' + item.id, { method: 'DELETE' });

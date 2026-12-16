@@ -43,19 +43,21 @@
 
   /* ----------------------------------------------------------------- klepani */
 
-  function neonOf(m, i) {
-    const first = TK.col(m.s.neon_color, m.th.accent);
-    return i % 2 ? TK.col(m.s.neon_color2, first) : first;
-  }
+  // Casy a vzorce odpovidaji aplikaci: TapEffects.kt, KeyboardDrawKey.kt, TapGlitch.kt, TapCut.kt, TapPaint.kt.
+  const WHITE = [255, 255, 255];
+  const RAINBOW = ['#FF3B30', '#FF9500', '#FFCC00', '#34C759', '#32ADE6', '#007AFF', '#AF52DE'];
+  const PAINTS = ['#0080FF', '#FF5100', '#6A02E8', '#22C55E', '#FFD60A', '#EC4899'];
+  const PRESS_HOLD = 170;
 
   function rnd(a, b) {
     const n = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
     return n - Math.floor(n);
   }
-
   function smooth(q) { q = clamp(q); return q * q * (3 - 2 * q); }
-
   function overshoot(q) { const x = clamp(q) - 1; return 1 + 2.70158 * x * x * x + 1.70158 * x * x; }
+  function textOn(c) { return TK.luminance(c) > 0.6 ? [21, 21, 26] : WHITE; }
+  function unit(c) { return [c[0] / 255, c[1] / 255, c[2] / 255]; }
+  function rainbow(t) { return TK.col(RAINBOW[Math.floor(t * RAINBOW.length) % RAINBOW.length]); }
 
   function box(ctx, x, y, w, h, r) {
     r = Math.max(0, Math.min(r, w / 2, h / 2));
@@ -68,30 +70,52 @@
     ctx.closePath();
   }
 
-  const PAINTS = ['#0080FF', '#FF5100', '#6A02E8', '#22C55E', '#FFD60A', '#EC4899'];
+  // Barva efektu a druha barva pro klepnuti `i` (nextNeon / secondNeon).
+  function mainColor(m, value, i) {
+    return value === 'rainbow' ? rainbow(rnd(i, 31)) : TK.col(value, TK.col('#0080FF'));
+  }
+  function secondColor(m, i) {
+    const v = m.s.neon_color2;
+    return v === 'rainbow' ? rainbow(rnd(i, 37)) : TK.col(v, null);
+  }
+  // Dve barvy uvnitr jedne klavesy (prechod shora dolu) jen u Neonu bez volby "dalsi klavesa".
+  function isGradient(m, effect) {
+    return effect === 'neon' && m.s.color2_tap !== 'next' && !!TK.col(m.s.neon_color2, null);
+  }
+  function tapColor(m, i, effect) {
+    const first = mainColor(m, effect === 'none' ? m.s.tap_key_color : m.s.neon_color, i);
+    const second = secondColor(m, i);
+    if (!second || effect === 'orbit' || isGradient(m, effect)) return first;
+    const useSecond = effect === 'glitch' ? rnd(i, 41) < 0.5 : i % 2 === 0;
+    return useSecond ? second : first;
+  }
 
-  function paintColor(m, i) {
-    const n = m.s.paint_more ? 6 : 3;
-    const j = i % n;
-    return TK.col(m.s['paint_color' + (j + 1)], TK.col(PAINTS[j]));
+  function paintColor(m, j, seed) {
+    const value = m.s['paint_color' + (j + 1)];
+    return value === 'rainbow' ? rainbow((seed + j * 0.17) % 1) : TK.col(value, TK.col(PAINTS[j]));
   }
 
   // Zmeny samotne klavesy (vypln, znak, meritko) podle efektu; `age` = cas od klepnuti.
   function tapKey(m, i, age, effect) {
-    const e = { press: clamp(1 - age / 160) };
-    const contrast = function (c) { return TK.luminance(c) > 0.55 ? [17, 17, 19] : [255, 255, 255]; };
-    if (effect === 'neon') {
-      const a = clamp(1 - age / 1000);
-      if (a > 0) {
-        e.tap = a;
-        e.tapColor = neonOf(m, i);
-        e.tapFill = 1;
-        e.textColor = TK.mix(m.th.text, contrast(e.tapColor), a);
-      }
+    const s = m.s;
+    const press = age < PRESS_HOLD ? Math.min(1, age / 80) : Math.pow(1 - Math.min(1, (age - PRESS_HOLD) / 140), 2);
+    const e = { scale: 1 - 0.04 * press };
+    // Barvy znaku a obrysu po klepnuti drzi 2,5 s a zhasnou.
+    if (s.tap_text_color || s.outline_tap_color) e.tap = age < 2500 ? 1 : clamp(1 - (age - 2500) / 400);
+
+    let neon = 0, color = null, paint = null;
+    if (effect === 'neon' || (effect === 'none' && s.tap_key_color)) {
+      neon = clamp(1 - age / 1000);
+      color = tapColor(m, i, effect);
+      if (neon > 0) e.textColor = TK.mix(m.th.text, textOn(color), neon);
     } else if (effect === 'paint') {
       const hold = 3000 + rnd(i, 3) * 4500;
       const a = age < hold ? 1 : 1 - smooth((age - hold) / 1500);
-      if (a > 0) e.paint = { flood: clamp(age / 420), a: a, seed: rnd(i, 1), c1: paintColor(m, i), c2: paintColor(m, i + 1) };
+      const count = s.paint_more ? 6 : 3, seed = rnd(i, 1);
+      if (a > 0) {
+        paint = { p: clamp(age / 420), a: a, seed: seed, c1: paintColor(m, i % count, seed), c2: paintColor(m, (i + 1) % count, seed) };
+        e.textColor = TK.mix(m.th.text, textOn(paint.c1), a);
+      }
     } else if (effect === 'pop') {
       if (age < 170) {
         e.labelScale = 1 + 0.45 * age / 170;
@@ -105,21 +129,149 @@
       }
     } else if (effect === 'cut' && age < 920) {
       const born = age < 560 ? 0 : overshoot((age - 560) / 360);
-      e.scale = born;
+      e.scale *= born;
       e.labelScale = born;
       e.labelAlpha = clamp(born);
+    }
+
+    // Vypln klavesy: stisk, Neon a Barvy (pod obrysem a znakem).
+    e.under = function (ctx, k) {
+      e.area = k;
+      box(ctx, k.x, k.y, k.w, k.h, k.r);
+      if (press > 0) {
+        ctx.fillStyle = TK.css(TK.mix(m.th.key, m.th.text, m.th.light ? 0.16 : 0.22), press);
+        ctx.fill();
+      }
+      if (neon > 0) {
+        if (isGradient(m, effect)) {
+          const g = ctx.createLinearGradient(k.x, k.y, k.x, k.y + k.h);
+          g.addColorStop(0, TK.css(color, neon));
+          g.addColorStop(1, TK.css(TK.col(s.neon_color2, color), neon));
+          ctx.fillStyle = g;
+        } else {
+          ctx.fillStyle = TK.css(color, neon);
+        }
+        ctx.fill();
+      }
+      if (paint) {
+        const d = ctx.getTransform().a, w = k.w * d, h = k.h * d;
+        TK.shader(ctx, 'paint', k.x, k.y, k.w, k.h, 0, 0, {
+          size: [w, h], rad: k.r * d, p: paint.p, a: paint.a, seed: paint.seed, c1: unit(paint.c1), c2: unit(paint.c2)
+        });
+      }
+    };
+
+    // Obvod a Plazma: pres obrys, pod znakem.
+    if (effect === 'orbit' && age < 1850) {
+      const run = clamp(age / 1000), back = smooth((age - 1250) / 600);
+      const prog = (1 - (1 - run) * (1 - run)) * (1 - back);
+      e.over = function (ctx, k) {
+        if (prog <= 0.005) return;
+        const d = ctx.getTransform().a, c1 = tapColor(m, i, effect);
+        const sw = Math.max(Number(s.outline_width_dp) || 2, 1) + 2;
+        TK.shader(ctx, 'orbit', k.x, k.y, k.w, k.h, 0, 0, {
+          size: [k.w * d, k.h * d], pad: 0, rad: k.r * d, sw: sw * d, a: 1, start: rnd(i, 5), prog: prog,
+          c1: unit(c1), c2: unit(secondColor(m, i) || TK.mix(c1, WHITE, 0.5))
+        });
+      };
+    } else if (effect === 'plasma' && age < 950) {
+      e.over = function (ctx, k) {
+        const d = ctx.getTransform().a, c1 = tapColor(m, i, effect);
+        let c2 = secondColor(m, i);
+        if (!c2) c2 = TK.mix(c1, WHITE, 0.55);
+        else if (c1.join() === c2.join()) c2 = mainColor(m, s.neon_color, i);
+        ctx.save();
+        box(ctx, k.x, k.y, k.w, k.h, k.r);
+        ctx.clip();
+        TK.shader(ctx, 'plasma', k.x, k.y, k.w, k.h, 0, 0, {
+          size: [k.w * d, k.h * d], t: age / 950, seed: [0.15 + rnd(i, 1) * 0.7, 0.15 + rnd(i, 2) * 0.7],
+          c1: unit(c1), c2: unit(c2)
+        });
+        ctx.restore();
+      };
     }
     return e;
   }
 
-  // Co se kresli pres klavesy: Glitch, Duch, Obvod, Vybuch, Rez a Plazma.
-  function tapOver(ctx, m, k, i, age, effect) {
+  // Jiskry a kusy klavesy efektu Vybuch: polohy castic jako PopFx v aplikaci, kresli je jeho shader.
+  function popSparks(ctx, m, i, age, cx, cy, hw, hh, color) {
+    const d = ctx.getTransform().a, seed = rnd(i, 7) * Math.PI * 2 * 1000, turn = Math.PI * 2;
+    const H = hh * d, W2 = hw * d;
+    const hash = function (n) {
+      const v = Math.sin(n * 12.9898 + seed * 0.731) * 43758.5453;
+      return v - Math.floor(v);
+    };
+    const sp = new Float32Array(72), ch = new Float32Array(28), cb = new Float32Array(28);
+    for (let j = 0; j < 18; j++) {
+      const delay = hash(j * 1.7 + 0.1) * 90, life = 260 + hash(j * 2.3 + 1) * 480, q = (age - delay) / life;
+      if (q <= 0 || q >= 1) continue;
+      const angle = hash(j * 3.1 + 2) * turn + (hash(j * 5.3 + 4) - 0.5) * 1.6 * q;
+      const reach = H * (0.9 + 2.4 * hash(j * 7.9 + 3)), ease = 1 - (1 - q) * (1 - q);
+      sp.set([Math.cos(angle) * reach * ease, Math.sin(angle) * reach * ease + H * 0.9 * q * q,
+        (1 + 3.2 * hash(j * 9.7 + 5)) * d * (1 - 0.7 * q), 1 - q * q], j * 4);
+    }
+    const cq = age / 460, chunkAlpha = cq < 1 ? 1 - cq : 0;
+    if (chunkAlpha > 0) {
+      const ease = 1 - (1 - cq) * (1 - cq);
+      for (let j = 0; j < 7; j++) {
+        const angle = (j + hash(j * 2.9 + 6)) * (turn / 7), reach = H * (1.4 + 1.6 * hash(j * 4.1 + 7));
+        const rot = 2 * turn * (hash(j * 6.7 + 9) - 0.5) * cq;
+        const bw = W2 * (0.22 + 0.2 * hash(j * 8.3 + 8)), bh = H * (0.3 + 0.25 * hash(j * 3.3 + 10));
+        const out = Math.sqrt(bw * bw + bh * bh) + d;
+        ch.set([Math.cos(angle) * reach * ease, Math.sin(angle) * reach * ease + H * 0.8 * cq * cq, Math.cos(rot), Math.sin(rot)], j * 4);
+        cb.set([bw, bh, out * out, 0], j * 4);
+      }
+    }
+    const side = hh * 4.3;
+    TK.shader(ctx, 'pop', cx - side, cy - side, side * 2, side * 2, -side * d, -side * d, {
+      'sp[0]': sp, 'ch[0]': ch, 'cb[0]': cb, ca: chunkAlpha, dens: d, rad: Math.max(0, Math.min(m.s.key_radius_dp, hw, hh)) * d,
+      c1: unit(color), c2: unit(m.th.key)
+    });
+  }
+
+  // Dve pulky klavesy se znakem se rozleti, padaji a miznou (drawCutHalves). `q` = 0..1.
+  function cutHalves(ctx, m, k, i, q, cx, cy, hw, hh, filled) {
     const s = m.s;
-    const x = k.x + m.L.padX, y = k.y + m.L.padY, w = k.w - m.L.padX * 2, h = k.h - m.L.padY * 2;
-    const cx = x + w / 2, cy = y + h / 2;
+    const ease = q * q, reach = hw * 0.9 * q, fall = hh * 2.2 * ease;
+    const tilt = (rnd(i, 4) - 0.5) * 50 * Math.PI / 180;
+    const big = (hw + hh) * 2;
+    const outlined = !!s.char_outline;
+    [-1, 1].forEach(function (dir) {
+      ctx.save();
+      ctx.globalAlpha = 1 - ease;
+      ctx.translate(cx + Math.cos(tilt) * reach * dir, cy + Math.sin(tilt) * reach * dir + fall);
+      ctx.rotate(dir * 18 * q * Math.PI / 180);
+      ctx.rotate(tilt);
+      ctx.beginPath();
+      ctx.rect(dir < 0 ? -big : 0, -big, big, big * 2);
+      ctx.clip();
+      ctx.rotate(-tilt);
+      if (filled) {
+        box(ctx, -hw, -hh, hw * 2, hh * 2, s.key_radius_dp);
+        ctx.fillStyle = TK.css(m.th.key);
+        ctx.fill();
+      }
+      ctx.font = TK.fontCss(s, s.label_weight, 19 * s.key_text_percent / 100);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      if (outlined) {
+        ctx.strokeStyle = TK.css(TK.col(s.char_outline_color, m.th.accent));
+        ctx.lineWidth = 2.5;
+        ctx.lineJoin = 'round';
+        ctx.strokeText(k.c, 0, 0);
+      }
+      ctx.fillStyle = TK.css(m.th.text);
+      ctx.fillText(k.c, 0, 0);
+      ctx.restore();
+    });
+  }
+
+  // Co se kresli pres klavesy: Glitch, Duch, Vybuch a pulky Rezu.
+  function tapOver(ctx, m, k, i, age, effect, e) {
+    const s = m.s;
+    const hw = k.w / 2 - m.L.padX, hh = k.h / 2 - m.L.padY;
+    const cx = k.x + k.w / 2, cy = k.y + k.h / 2;
     const r = s.key_radius_dp;
-    const color = neonOf(m, i);
-    const color2 = TK.col(s.neon_color2, TK.mix(color, [255, 255, 255], 0.5));
     ctx.save();
     if (effect === 'glitch') {
       const count = 2 + Math.floor(rnd(i, 1) * 3);
@@ -127,104 +279,38 @@
       if (flash < count && age - flash * 100 < 55) {
         const angle = (30 + rnd(i, flash + 2) * 147) * (rnd(i, flash + 9) < 0.5 ? 1 : -1) * Math.PI / 180;
         const shift = 0.04 + rnd(i, flash + 17) * 0.18, dir = rnd(i, flash + 23) * Math.PI * 2;
-        const width = Math.max(1, Number(s.outline_width_dp) || 2);
+        const width = Math.max(1, Number(s.outline_width_dp) || 2), ins = width / 2;
+        const radius = Math.max(0, Math.min(r, hw, hh) - ins), iw = Math.max(0, hw - ins), ih = Math.max(0, hh - ins);
         ctx.lineWidth = width;
         ctx.translate(cx, cy);
         ctx.rotate(angle);
-        box(ctx, -w / 2 + width / 2, -h / 2 + width / 2, w - width, h - width, r - width / 2);
-        ctx.strokeStyle = TK.css(TK.mix([255, 255, 255], m.th.key, 1).map(function (v) { return 255 - v; }));
+        box(ctx, -iw, -ih, iw * 2, ih * 2, radius);
+        ctx.strokeStyle = TK.css(m.th.key.map(function (v) { return 255 - v; }));
         ctx.stroke();
         ctx.rotate(-angle);
-        ctx.translate(-cx, -cy);
-        box(ctx, x + Math.cos(dir) * shift * w, y + Math.sin(dir) * shift * h, w, h, r);
-        ctx.strokeStyle = TK.css(neonOf(m, flash));
+        box(ctx, Math.cos(dir) * shift * hw * 2 - iw, Math.sin(dir) * shift * hh * 2 - ih, iw * 2, ih * 2, radius);
+        ctx.strokeStyle = TK.css(tapColor(m, i * 5 + flash, effect));
         ctx.stroke();
       }
     } else if (effect === 'ghost') {
-      // Dva pulzy po sobe: druhy vyrazi, az prvni dojede a zmizi.
+      // Dva pulzy po sobe, kazdy nahodne v jedne z obou barev.
       const second = age >= 540;
       const q = (second ? age - 540 : age) / 500;
-      if (q < 1) {
-        const grow = 16 * (1 - (1 - q) * (1 - q));
-        const pulse = second ? color2 : color;
-        const alpha = (1 - q) * 0.85 * smooth(q / 0.15);
-        box(ctx, x - grow, y - grow, w + grow * 2, h + grow * 2, r + grow);
-        ctx.strokeStyle = TK.css(pulse, alpha * 0.3);
-        ctx.lineWidth = 6;
-        ctx.stroke();
-        ctx.strokeStyle = TK.css(pulse, alpha);
-        ctx.lineWidth = 2;
-        ctx.stroke();
-      }
-    } else if (effect === 'orbit' && age < 1850) {
-      const run = clamp(age / 1000), back = smooth((age - 1250) / 600);
-      const prog = (1 - (1 - run) * (1 - run)) * (1 - back);
-      const sw = Math.max(Number(s.outline_width_dp) || 2, 1) + 2;
-      const length = 2 * (w + h);
-      if (prog > 0.005) {
-        box(ctx, x + sw / 2, y + sw / 2, w - sw, h - sw, r - sw / 2);
-        ctx.setLineDash([length * prog, length]);
-        ctx.lineDashOffset = -rnd(i, 5) * length;
-        ctx.lineWidth = sw;
-        ctx.lineCap = 'round';
-        ctx.shadowColor = TK.css(color);
-        ctx.shadowBlur = sw * 3;
-        const g = ctx.createLinearGradient(x, y, x + w, y + h);
-        g.addColorStop(0, TK.css(color));
-        g.addColorStop(1, TK.css(color2));
-        ctx.strokeStyle = g;
-        ctx.stroke();
+      if (q < 1 && age >= 0) {
+        const main = mainColor(m, s.neon_color, i), other = secondColor(m, i) || main;
+        const colored = rnd(i, second ? 53 : 47) < 0.5;
+        const d = ctx.getTransform().a, pad = 18;
+        const w = (hw + pad) * 2, h = (hh + pad) * 2;
+        TK.shader(ctx, 'ghost', cx - hw - pad, cy - hh - pad, w, h, 0, 0, {
+          size: [w * d, h * d], pad: pad * d, rad: Math.max(0, Math.min(r, hw, hh)) * d, q: q, dens: d,
+          c: unit(colored ? other : main)
+        });
       }
     } else if (effect === 'pop' && age < 830) {
-      for (let j = 0; j < 18; j++) {
-        const life = 260 + rnd(j, i) * 480, t = age - rnd(j, i + 7) * 90;
-        if (t <= 0 || t >= life) continue;
-        const q = t / life, angle = rnd(j, i + 13) * Math.PI * 2, reach = (0.6 + rnd(j, i + 19)) * w * (1 - (1 - q) * (1 - q));
-        ctx.fillStyle = TK.css(j % 3 ? color : TK.mix(color, [255, 255, 255], 0.6), 1 - q);
-        ctx.beginPath();
-        ctx.arc(cx + Math.cos(angle) * reach, cy + Math.sin(angle) * reach + q * q * h * 0.5, 1 + 1.8 * (1 - q), 0, Math.PI * 2);
-        ctx.fill();
-      }
+      popSparks(ctx, m, i, age, cx, cy, hw, hh, tapColor(m, i, effect));
     } else if (effect === 'cut' && age < 420) {
-      const q = age / 420, ease = q * q;
-      const tilt = (rnd(i, 4) - 0.5) * 50 * Math.PI / 180;
-      const nx = Math.sin(tilt), ny = -Math.cos(tilt);
-      ctx.globalAlpha = 1 - ease;
-      [-1, 1].forEach(function (dir) {
-        ctx.save();
-        ctx.translate(cx - nx * dir * w / 2 * 0.9 * q, cy - ny * dir * w / 2 * 0.9 * q + h * 1.1 * ease);
-        ctx.rotate(dir * q * 0.6);
-        ctx.beginPath();
-        const far = w + h;
-        ctx.moveTo(-far * Math.cos(tilt), -far * Math.sin(tilt));
-        ctx.lineTo(far * Math.cos(tilt), far * Math.sin(tilt));
-        ctx.lineTo(far * Math.cos(tilt) - nx * dir * far, far * Math.sin(tilt) - ny * dir * far);
-        ctx.lineTo(-far * Math.cos(tilt) - nx * dir * far, -far * Math.sin(tilt) - ny * dir * far);
-        ctx.clip();
-        box(ctx, -w / 2, -h / 2, w, h, r);
-        ctx.fillStyle = TK.css(m.th.key);
-        ctx.fill();
-        ctx.font = TK.fontCss(s, s.label_weight, 19 * s.key_text_percent / 100);
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillStyle = TK.css(m.th.text);
-        ctx.fillText(k.c, 0, 0);
-        ctx.restore();
-      });
-    } else if (effect === 'plasma' && age < 650) {
-      const t = age / 650;
-      const sx = x + (0.15 + rnd(i, 1) * 0.7) * w, sy = y + (0.15 + rnd(i, 2) * 0.7) * h;
-      const radius = Math.max(1, t * 1.7 * h), band = h / 6;
-      const g = ctx.createRadialGradient(sx, sy, Math.max(0, radius - band * 1.8), sx, sy, radius + band * 1.8);
-      const alpha = clamp((1 - t) * 1.4);
-      g.addColorStop(0, TK.css(color, 0));
-      g.addColorStop(0.35, TK.css(color, alpha * 0.7));
-      g.addColorStop(0.5, TK.css(TK.mix(color, color2, 0.5), alpha));
-      g.addColorStop(0.65, TK.css(color2, alpha * 0.7));
-      g.addColorStop(1, TK.css(color2, 0));
-      box(ctx, x, y, w, h, r);
-      ctx.fillStyle = g;
-      ctx.fill();
+      const filled = !!(s.custom_key || s.theme !== 'custom' || s.key_color2);
+      cutHalves(ctx, m, k, i, age / 420, cx, cy, hw, hh, filled);
     }
     ctx.restore();
   }
@@ -242,7 +328,7 @@
     for (let i = 0; i < count; i++) {
       const age = t - i * TAP_STEP;
       const k = m.L.keys[i];
-      tapOver(ctx, m, k, i, age, effect);
+      tapOver(ctx, m, k, i, age, effect, fx.get(i));
       // Bublina s pismenem nad prave stisknutou klavesou.
       if (s.key_popup && age < 220) {
         const bx = k.x + k.w / 2, by = k.y - 10;

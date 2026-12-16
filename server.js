@@ -595,13 +595,25 @@ function listKeyboards(req, options) {
   return { total: Number(total), rows: rows };
 }
 
-app.get('/api/keyboards/featured', function (req, res) {
+// Zasoba pro protaceni nahore: nahodny vyber ze vsech klavesnic s nahledem.
+app.get('/api/keyboards/random', function (req, res) {
   const userId = req.user ? req.user.id : -1;
   const rows = db.prepare(
     'SELECT k.*, u.nickname, EXISTS(SELECT 1 FROM stars s WHERE s.keyboard_id = k.id AND s.user_id = ?) AS starred ' +
-    'FROM keyboards k JOIN users u ON u.id = k.user_id WHERE k.featured_rank IS NOT NULL ORDER BY k.featured_rank'
+    'FROM keyboards k JOIN users u ON u.id = k.user_id WHERE k.style_json IS NOT NULL ORDER BY RANDOM() LIMIT 60'
   ).all(userId);
+  res.set('Cache-Control', 'no-store');
   res.json({ items: rows.map(mapKeyboard) });
+});
+
+// Verejny profil: prezdivka, pocet klavesnic a soucet diamantu (v databazi "stars").
+app.get('/api/users/:nickname', function (req, res) {
+  const user = db.prepare('SELECT id, nickname FROM users WHERE lower(nickname) = lower(?)')
+    .get(cleanText(req.params.nickname, 20));
+  if (!user) return fail(res, 404, 'Takový uživatel tu není.');
+  const sum = db.prepare('SELECT COUNT(*) AS c, COALESCE(SUM(star_count), 0) AS total FROM keyboards WHERE user_id = ?')
+    .get(user.id);
+  res.json({ nickname: user.nickname, keyboardCount: Number(sum.c), totalStars: Number(sum.total) });
 });
 
 app.get('/api/keyboards', function (req, res) {
@@ -702,7 +714,7 @@ app.post('/api/keyboards/:id/star', requireUser, function (req, res) {
     }
 
     if (recentIpCount('star_events', ipHash, DAY) >= 20) {
-      const err = new Error('Dnes už jsi dal 20 hvězdiček. Zkus to zítra.');
+      const err = new Error('Dnes už jsi dal 20 diamantů. Zkus to zítra.');
       err.status = 429;
       throw err;
     }

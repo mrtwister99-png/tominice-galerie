@@ -1,6 +1,6 @@
 'use strict';
 
-/* TOMOVNICE GALLERY – homepage: featured, grid, stars, pagination, detail */
+/* TOMOVNICE GALLERY – homepage and user page: random tiles, grid, diamonds, pagination, detail */
 
 (function () {
   const TG = window.TG;
@@ -21,8 +21,7 @@
   const pagination = document.getElementById('pagination');
   const sortSelect = document.getElementById('sort');
   const countEl = document.getElementById('gallery-count');
-  const filterBox = document.getElementById('author-filter');
-  const authorNameEl = document.getElementById('author-name');
+  const userPage = document.getElementById('user-page');
   const detailDialog = document.getElementById('detail-dialog');
   const detailContent = document.getElementById('detail-content');
 
@@ -33,7 +32,13 @@
   const params = new URLSearchParams(location.search);
   state.sort = ['az', 'stars'].indexOf(params.get('sort')) >= 0 ? params.get('sort') : 'new';
   state.page = Math.max(1, parseInt(params.get('page'), 10) || 1);
-  state.autor = (params.get('autor') || '').trim().slice(0, 20);
+  if (userPage) {
+    state.autor = (params.get('jmeno') || '').trim().slice(0, 20);
+  } else if (params.get('autor')) {
+    // Stare odkazy na filtr autora vedou na jeho profil.
+    location.replace(userUrl(params.get('autor').trim().slice(0, 20)));
+    return;
+  }
   function markSort() {
     if (!sortSelect) return;
     sortSelect.querySelectorAll('button').forEach(function (btn) {
@@ -46,9 +51,13 @@
     const next = new URLSearchParams();
     if (state.sort !== 'new') next.set('sort', state.sort);
     if (state.page > 1) next.set('page', String(state.page));
-    if (state.autor) next.set('autor', state.autor);
+    if (userPage) next.set('jmeno', state.autor);
     const query = next.toString();
-    history.replaceState(null, '', query ? '/?' + query : '/');
+    history.replaceState(null, '', query ? location.pathname + '?' + query : location.pathname);
+  }
+
+  function userUrl(nickname) {
+    return '/uzivatel?jmeno=' + encodeURIComponent(nickname);
   }
 
   /* --------------------------------------------------------------- helpers */
@@ -59,7 +68,7 @@
   }
 
   function starLabel(item) {
-    return item.starred ? '★ Hvězdička dána' : '★ Hvězdička';
+    return item.starred ? 'Diamant dán' : 'Dát diamant';
   }
 
   function makeStarButton(item) {
@@ -67,8 +76,8 @@
     btn.type = 'button';
     btn.className = 'btn btn-star' + (item.starred ? ' is-starred' : '');
     btn.dataset.starBtn = String(item.id);
-    btn.textContent = starLabel(item);
-    btn.title = isMine(item) ? 'Vlastní klávesnici nemůžeš hodnotit.' : 'Kliknutím přidáš nebo odebereš hvězdičku.';
+    TG.setDiamonds(btn, starLabel(item));
+    btn.title = isMine(item) ? 'Vlastní klávesnici nemůžeš hodnotit.' : 'Kliknutím přidáš nebo odebereš diamant.';
     btn.disabled = isMine(item);
     btn.addEventListener('click', function (event) {
       event.stopPropagation();
@@ -101,16 +110,11 @@
     p.className = 'card-author';
     p.textContent = 'Autor: ';
     const link = document.createElement('a');
-    link.href = '/?autor=' + encodeURIComponent(item.nickname);
+    link.href = userUrl(item.nickname);
     link.className = 'author-link';
     link.textContent = '@' + item.nickname;
     link.addEventListener('click', function (event) {
       event.stopPropagation();
-      event.preventDefault();
-      state.autor = item.nickname;
-      state.page = 1;
-      applyAuthorFilter();
-      loadGallery();
     });
     const b = document.createElement('b');
     b.appendChild(link);
@@ -142,7 +146,7 @@
     const stars = document.createElement('span');
     stars.className = 'card-stars';
     stars.dataset.starsFor = String(item.id);
-    stars.textContent = '★ ' + item.star_count;
+    TG.setDiamonds(stars, item.star_count);
     titleRow.appendChild(title);
     titleRow.appendChild(stars);
 
@@ -193,7 +197,8 @@
     try {
       const res = await TG.api('/api/keyboards/' + item.id + '/star', { method: 'POST' });
       applyStar(item.id, res.star_count, !!res.starred);
-      TG.toast(res.starred ? 'Hvězdička přidána!' : 'Hvězdička odebrána.', 'success');
+      TG.toast(res.starred ? 'Diamant přidán!' : 'Diamant odebrán.', 'success');
+      if (userPage) loadUser();
     } catch (err) {
       TG.toast(err.message, 'error');
     } finally {
@@ -208,24 +213,23 @@
       item.starred = starred;
     }
     document.querySelectorAll('[data-stars-for="' + id + '"]').forEach(function (el) {
-      el.textContent = '★ ' + count;
+      TG.setDiamonds(el, count);
     });
     document.querySelectorAll('[data-star-btn="' + id + '"]').forEach(function (btn) {
       btn.classList.toggle('is-starred', !!starred);
-      btn.textContent = starred ? '★ Hvězdička dána' : '★ Hvězdička';
+      TG.setDiamonds(btn, starLabel({ starred: starred }));
     });
     if (detailDialog && detailDialog.open && detailDialog._item && detailDialog._item.id === id) {
       detailDialog._item.star_count = count;
       detailDialog._item.starred = starred;
-      const live = detailContent.querySelector('[data-stars-for="' + id + '"]');
-      if (live) live.textContent = '★ ' + count;
     }
   }
 
   /* ------------------------------------------------------------- detail */
 
   const TRAILS = { line: 'Čára', dashed: 'Čárkovaná', fire: 'Oheň', pixel: 'Pixelová', wavy: 'Vlnitá' };
-  const ANIMS = { neon: 'Postupné rozsvícení', paint: 'Výplň', ghost: 'Text', flip: 'Otočení písmen', pixel: 'Pixelious' };
+  const TAPS = { neon: 'Neon', glitch: 'Glitch', paint: 'Barvy', ghost: 'Duch', orbit: 'Obvod', pop: 'Výbuch', cut: 'Řez', plasma: 'Plazma' };
+  const ANIMS = { neon: 'Neon', paint: 'Výplň', ghost: 'Text', flip: 'Otočení písmen', pixel: 'Pixelious' };
   let detailPlayer = null;
 
   function element(tag, className, text) {
@@ -247,10 +251,10 @@
     const list = element('ul', 'chips');
     [
       'Písmo: ' + window.TK.fontName(s),
+      'Efekt po kliknutí: ' + (s.key_glow === false ? 'vypnutý' : TAPS[s.tap_effect || 'neon'] || 'Neon'),
       'Stopa: ' + (s.swipe_trail ? TRAILS[s.trail_style] || s.trail_style : 'vypnutá'),
-      'Po tahu: ' + (ANIMS[s.glow_style] || s.glow_style),
-      s.layout === 'qwerty' ? 'QWERTY' : 'QWERTZ',
-      s.show_number_row ? 'S řadou číslic' : 'Bez řady číslic'
+      'Úspěšné slovo: ' + (s.swipe_glow === false ? 'bez animace' : ANIMS[s.glow_style] || s.glow_style),
+      'Řada číslic: ' + (s.show_number_row ? 'ano' : 'ne')
     ].forEach(function (text) { list.appendChild(element('li', '', text)); });
     return list;
   }
@@ -280,18 +284,12 @@
 
     const meta = element('p', 'meta', 'od ');
     const author = element('a', '', '@' + item.nickname);
-    author.href = '/?autor=' + encodeURIComponent(item.nickname);
-    author.addEventListener('click', function (event) {
-      event.preventDefault();
-      detailDialog.close();
-      state.autor = item.nickname;
-      state.page = 1;
-      applyAuthorFilter();
-      loadGallery();
-    });
+    author.href = userUrl(item.nickname);
+    author.className = 'author-link';
     meta.appendChild(author);
     meta.appendChild(document.createTextNode(' · přidáno ' + TG.formatDate(item.created_at) + ' · '));
-    const stars = element('span', 'card-stars', '★ ' + item.star_count);
+    const stars = element('span', 'card-stars');
+    TG.setDiamonds(stars, item.star_count);
     stars.dataset.starsFor = String(item.id);
     meta.appendChild(stars);
     body.appendChild(meta);
@@ -302,7 +300,6 @@
 
     const actions = element('div', 'detail-actions');
     actions.appendChild(makeStarButton(item));
-    if (canvas) actions.appendChild(button('btn', 'Přehrát znovu', function () { if (detailPlayer) detailPlayer.replay(); }));
     body.appendChild(actions);
 
     if (item.style) {
@@ -370,30 +367,83 @@
     tiles.forEach(syncTile);
   }
 
+  const TILES = 6;
+  const ROTATE_MS = 4000;
+  let pool = [];        // klavesnice, ktere teprve prijdou na radu
+  let nextSlot = 0;
+  let rotateTimer = 0;
+  let poolLoading = false;
+
+  function makeTile(item, offset) {
+    state.items.set(item.id, item);
+    const figure = element('figure', 'tile');
+    const open = button('tile-open', '', function () { openDetail(item); });
+    open.setAttribute('aria-label', item.title + ', otevřít detail');
+    const canvas = element('canvas', 'kb-canvas');
+    open.appendChild(canvas);
+    const caption = element('figcaption', 'tile-caption');
+    caption.appendChild(element('span', 'tile-title', item.title));
+    caption.appendChild(button('tile-copy', 'Kopírovat', function () { TG.copyCode(item.code); }));
+    figure.appendChild(open);
+    figure.appendChild(caption);
+    return { item: item, figure: figure, canvas: canvas, offset: offset, visible: !watcher, player: null };
+  }
+
+  function watchTile(tile) {
+    if (watcher) watcher.observe(tile.canvas);
+    else syncTile(tile);
+  }
+
   function setupShowcase(items) {
     stopShowcase();
     if (watcher) watcher.disconnect();
+    clearInterval(rotateTimer);
     showcase.innerHTML = '';
-    tiles = items.filter(function (item) { return item.style; }).slice(0, 6).map(function (item, index) {
-      state.items.set(item.id, item);
-      const figure = element('figure', 'tile');
-      const open = button('tile-open', '', function () { openDetail(item); });
-      open.setAttribute('aria-label', item.title + ', otevřít detail');
-      const canvas = element('canvas', 'kb-canvas');
-      open.appendChild(canvas);
-      const caption = element('figcaption', 'tile-caption');
-      caption.appendChild(element('span', 'tile-title', item.title));
-      caption.appendChild(button('tile-copy', 'Kopírovat', function () { TG.copyCode(item.code); }));
-      figure.appendChild(open);
-      figure.appendChild(caption);
-      showcase.appendChild(figure);
-      return { item: item, canvas: canvas, offset: index * 1400, visible: !watcher, player: null };
+    nextSlot = 0;
+    tiles = items.slice(0, TILES).map(function (item, index) { return makeTile(item, index * 1400); });
+    pool = items.slice(TILES);
+    tiles.forEach(function (tile) {
+      showcase.appendChild(tile.figure);
+      watchTile(tile);
     });
     document.getElementById('showcase-section').hidden = !tiles.length;
-    tiles.forEach(function (tile) {
-      if (watcher) watcher.observe(tile.canvas);
-      else syncTile(tile);
-    });
+    // Protacet je co, jen kdyz je klavesnic vic nez dlazdic.
+    if (pool.length) rotateTimer = setInterval(rotate, ROTATE_MS);
+  }
+
+  function shownIds() {
+    return tiles.map(function (t) { return t.item.id; });
+  }
+
+  async function refillPool() {
+    if (poolLoading) return;
+    poolLoading = true;
+    try {
+      const data = await TG.api('/api/keyboards/random');
+      const shown = shownIds();
+      pool = (data.items || []).filter(function (item) { return shown.indexOf(item.id) < 0; });
+    } catch (err) {
+      /* zkusi se pri dalsim kole */
+    }
+    poolLoading = false;
+  }
+
+  // Vymeni jednu dlazdici; nikdy ne tu, na ktere je mys nebo vyber z klavesnice.
+  function rotate() {
+    if (document.hidden || (detailDialog && detailDialog.open)) return;
+    if (!pool.length) {
+      refillPool();
+      return;
+    }
+    const index = nextSlot++ % tiles.length;
+    const old = tiles[index];
+    if (old.figure.matches(':hover') || old.figure.contains(document.activeElement)) return;
+    const tile = makeTile(pool.shift(), old.offset);
+    if (watcher) watcher.unobserve(old.canvas);
+    if (old.player) old.player.stop();
+    showcase.replaceChild(tile.figure, old.figure);
+    tiles[index] = tile;
+    watchTile(tile);
   }
 
   /* --------------------------------------------------------- pagination */
@@ -442,24 +492,27 @@
 
   /* ------------------------------------------------------------- loading */
 
-  function applyAuthorFilter() {
-    if (!filterBox) return;
-    if (state.autor) {
-      filterBox.hidden = false;
-      if (authorNameEl) authorNameEl.textContent = '@' + state.autor;
-    } else {
-      filterBox.hidden = true;
+  async function loadUser() {
+    const title = document.getElementById('user-nick');
+    try {
+      const data = await TG.api('/api/users/' + encodeURIComponent(state.autor || '-'));
+      title.textContent = '@' + data.nickname;
+      document.getElementById('user-avatar').textContent = data.nickname.slice(0, 1).toUpperCase();
+      TG.setDiamonds(document.getElementById('user-diamonds'), data.totalStars);
+      document.getElementById('user-count').textContent = data.keyboardCount;
+      document.title = '@' + data.nickname + ' – Galerie Tomovnice';
+    } catch (err) {
+      title.textContent = err.message;
     }
-    syncUrl();
   }
 
   async function loadFeatured() {
     if (!showcase) return;
     try {
-      const data = await TG.api('/api/keyboards/featured');
+      const data = await TG.api('/api/keyboards/random');
       setupShowcase(data.items || []);
     } catch (err) {
-      /* the featured block is optional decoration */
+      /* the random block is optional decoration */
     }
   }
 
@@ -467,7 +520,7 @@
     const query = new URLSearchParams();
     query.set('page', String(state.page));
     query.set('sort', state.sort);
-    if (state.autor) query.set('autor', state.autor);
+    if (userPage) query.set('autor', state.autor || '-');
 
     grid.innerHTML = '';
     const loading = document.createElement('div');
@@ -487,13 +540,9 @@
       renderInto(grid, data.items || []);
 
       if (emptyBox) emptyBox.hidden = state.total !== 0;
-      if (countEl) {
-        countEl.textContent = state.autor
-          ? state.total + ' ' + TG.plural(state.total, 'klávesnice', 'klávesnice', 'klávesnic') + ' od @' + state.autor
-          : state.total + ' ' + TG.plural(state.total, 'klávesnice', 'klávesnice', 'klávesnic');
-      }
+      if (countEl) countEl.textContent = state.total + ' ' + TG.plural(state.total, 'klávesnice', 'klávesnice', 'klávesnic');
       renderPagination();
-      applyAuthorFilter();
+      syncUrl();
     } catch (err) {
       grid.innerHTML = '';
       const box = document.createElement('div');
@@ -520,7 +569,7 @@
     loadGallery();
   });
 
-  applyAuthorFilter();
+  if (userPage) loadUser();
   loadFeatured();
   loadGallery();
 })();

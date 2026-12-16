@@ -348,6 +348,9 @@
     const filled = !!(s.custom_key || s.theme !== 'custom' || digitOwn ||
       (s.key_color2 && (isChar || k.kind === 'space')) || k.kind === 'enter');
     const lift = -(e.shift || 0) * k.h;
+    // Rozrezana klavesa: nez se narodi nova, nekresli se nic.
+    if (e.scale === 0) return;
+    const area = { x: cx - hw, y: cy - hh, w: hw * 2, h: hh * 2, r: Math.max(0, Math.min(r, hw, hh)), filled: filled };
 
     if (lift !== 0) {
       roundRect(ctx, cx - hw, cy - hh, hw * 2, hh * 2, r);
@@ -414,6 +417,8 @@
       ctx.fill();
     }
 
+    if (e.under) e.under(ctx, area);
+
     // Obrys.
     let oc = null, oc2 = '';
     if (special) {
@@ -451,6 +456,8 @@
     if (success > 0) fg = mix(fg, col(s.passed_text_color, lum(doneColor) > 0.55 ? INK : WHITE), Math.min(1, success));
     if (e.textColor) fg = e.textColor;
     if (e.tap > 0.4) fg = col(s.tap_text_color, e.tapFill ? (lum(e.tapColor) > 0.55 ? INK : WHITE) : fg);
+
+    if (e.over) e.over(ctx, area);
 
     if (overlay) {
       ctx.save();

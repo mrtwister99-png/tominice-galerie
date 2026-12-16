@@ -5,7 +5,7 @@ Webová galerie vzhledů offline klávesnice Tomovnice pro Android.
 - Náhledy se kreslí přímo ze sdílecího kódu `FAZT1-…` (barvy, písma, obrysy, nápovědy).
 - Ukázka psaní tahem se stopou a efektem po tahu podle daného vzhledu. Jde o přiblížení, ne o přesnou kopii aplikace.
 - Připravené styly: Black&white, No way!, We cute, Go for it!, Night, Easy.
-- Účet bez e-mailu, hvězdičky, vlastní příspěvky.
+- Účet bez e-mailu, diamanty, vlastní příspěvky, veřejné profily autorů.
 
 Veřejná adresa: zatím není nasazeno.
 

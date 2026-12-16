@@ -7,7 +7,7 @@
 <meta name="description" content="Galerie vlastních vzhledů klávesnice Tomovnice. Offline klávesnice pro Android bez reklam a telemetrie. Vlož kód, stáhni si cizí vzhled.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231B1B1F'/%3E%3Cpath d='M18 4 9 18h6l-2 10 10-15h-6z' fill='%230080FF'/%3E%3C/svg%3E">
 <meta name="theme-color" content="#451515">
-<link rel="stylesheet" href="/css/style.css?v=10">
+<link rel="stylesheet" href="/css/style.css?v=11">
 </head>
 <body>
 <header id="site-header"></header>
@@ -16,14 +16,10 @@
   <section class="intro">
     <h1 class="intro-title">Galerie vzhledů</h1>
     <p class="intro-text">Vzhledy pro offline klávesnici Tomovnice. Vyber si, zkopíruj kód a vlož ho v aplikaci – nebo se poděl o svůj.</p>
-    <ul class="chips">
-      <li>Klávesnice bez internetu</li>
-      <li>Bez reklam</li>
-      <li>Swipe i ťukání</li>
-    </ul>
   </section>
 
-  <section id="showcase-section" aria-label="Ukázka vzhledů" hidden>
+  <section id="showcase-section" aria-labelledby="showcase-title" hidden>
+    <h2 class="section-title" id="showcase-title">Náhodné klávesnice</h2>
     <div id="showcase" class="showcase"></div>
     <p class="form-note showcase-note">Klepni na klávesnici a uvidíš ukázku klepání i psaní tahem.</p>
   </section>
@@ -33,13 +29,9 @@
     <div class="pills" id="sort" role="group" aria-label="Řazení">
       <button type="button" class="pill" data-sort="new">Nejnovější</button>
       <button type="button" class="pill" data-sort="az">Podle abecedy</button>
-      <button type="button" class="pill" data-sort="stars">Nejvíc hvězdiček</button>
+      <button type="button" class="pill" data-sort="stars">Nejvíc diamantů</button>
     </div>
     <p id="gallery-count" class="form-note"></p>
-    <div id="author-filter" class="author-filter" hidden>
-      <span>Klávesnice od <b id="author-name"></b></span>
-      <a class="btn btn-small" href="/">Zrušit filtr</a>
-    </div>
     <div id="gallery-grid" class="grid" aria-live="polite"></div>
     <div id="empty-state" class="empty" hidden>
       <strong>Zatím tu nejsou žádné klávesnice.</strong>
@@ -69,15 +61,15 @@
 
 <footer class="site-footer">
   <div class="container">
-    <span>Galerie Tomovnice · hvězdičky bez e-mailu, obnova hesla jen kódem</span>
     <span><a href="/soukromi">Soukromí</a> · <a href="/fonts/LICENSES.txt">Licence písem</a></span>
   </div>
 </footer>
 
-<script src="/js/kb.js?v=10" defer></script>
-<script src="/js/kb-swipe.js?v=10" defer></script>
-<script src="/js/kb-mini.js?v=10" defer></script>
-<script src="/js/common.js?v=10" defer></script>
-<script src="/js/gallery.js?v=10" defer></script>
+<script src="/js/kb.js?v=11" defer></script>
+<script src="/js/kb-swipe.js?v=11" defer></script>
+<script src="/js/kb-fx.js?v=11" defer></script>
+<script src="/js/kb-mini.js?v=11" defer></script>
+<script src="/js/common.js?v=11" defer></script>
+<script src="/js/gallery.js?v=11" defer></script>
 </body>
 </html>

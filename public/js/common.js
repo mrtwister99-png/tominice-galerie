@@ -52,6 +52,17 @@
     return many;
   };
 
+  /** Vyplni prvek obrazkem diamantu a textem (pocet nebo popisek). */
+  TG.setDiamonds = function (el, text) {
+    const img = document.createElement('img');
+    img.src = '/img/diamant.png';
+    img.alt = typeof text === 'number' ? 'Diamanty:' : '';
+    img.className = 'diamond';
+    el.textContent = '';
+    el.appendChild(img);
+    el.appendChild(document.createTextNode(' ' + text));
+  };
+
   /* --------------------------------------------------------------- toasts */
 
   let toastBox = null;
