@@ -526,15 +526,70 @@
     ctx.restore();
   }
 
+  // Vlnka na klavese, pres kterou prst prave projel (startRipple, 450 ms).
+  function drawRipples(ctx, m, path, t, timing) {
+    const s = m.s;
+    if (s.trail_extra === 'off' || s.trail_extra === 'draw') return;
+    const begin = timing ? timing.start : START, swipe = timing ? timing.swipe : SWIPE;
+    const tNow = t - begin;
+    if (tNow < 0) return;
+    const color = (s.trail_style !== 'fire' && TK.col(s.trail_color, null)) || m.th.accent;
+    samplesFor(m, path, swipe).passed.forEach(function (hit, i) {
+      const q = (tNow - hit.first) / 450;
+      const tl = q / 0.6;
+      if (q < 0 || tl <= 0 || tl >= 1) return;
+      const k = m.L.keys[i];
+      const x = k.vx + m.L.padX, y = k.y + m.L.padY, w = k.vw - m.L.padX * 2, h = k.h - m.L.padY * 2;
+      const max = Math.hypot(w, h) * 0.8, radius = tl * max, band = 0.2 * max;
+      const alpha = Math.min(1, (1 - tl) * (1 - tl) * 1.4);
+      const g = ctx.createRadialGradient(x + w / 2, y + h / 2, Math.max(0, radius - band), x + w / 2, y + h / 2, radius + band);
+      g.addColorStop(0, TK.css(color, 0));
+      g.addColorStop(0.5, TK.css(color, alpha));
+      g.addColorStop(1, TK.css(color, 0));
+      ctx.fillStyle = g;
+      ctx.fillRect(x, y, w, h);
+    });
+  }
+
+  // Po uznanem slove se z cary rozletí jiskry (BurstFx: 32 bodu, 800 ms).
+  function drawBurst(ctx, m, path, after, timing) {
+    const s = m.s;
+    if (!s.swipe_trail || after < 0 || after >= 800) return;
+    const list = samplesFor(m, path, timing ? timing.swipe : SWIPE).list;
+    const first = Math.max(0, list.length - 56), n = list.length - first;
+    if (n < 2) return;
+    const c1 = (s.trail_style !== 'fire' && TK.col(s.trail_color, null)) || m.th.accent;
+    const c2 = TK.col(s.trail_color2, null) || TK.mix(c1, [255, 255, 255], 0.6);
+    for (let i = 0; i < 32; i++) {
+      const p = list[first + Math.floor(i * (n - 1) / 31)];
+      const delay = rand(i, 1, 0) * 70, life = 320 + rand(i, 2, 1) * 420;
+      const q = (after - delay) / life;
+      if (q <= 0 || q >= 1) continue;
+      const angle = rand(i, 3, 2) * Math.PI * 2, reach = 14 + 40 * rand(i, 4, 3);
+      const e = 1 - (1 - q) * (1 - q);
+      const x = p.x + Math.cos(angle) * reach * e, y = p.y + Math.sin(angle) * reach * e + 26 * q * q;
+      const r = (1 + 2.4 * rand(i, 5, 4)) * (1 - 0.7 * q);
+      let color = TK.mix(c1, c2, (i * 0.37) % 1);
+      if (i % 4 === 0) color = TK.mix(color, [255, 255, 255], 0.6);
+      const alpha = 1 - q * q;
+      ctx.fillStyle = TK.css(color, alpha / 2);
+      dot(ctx, x, y, r);
+      ctx.fillStyle = TK.css(color, alpha);
+      dot(ctx, x, y, r * 0.72);
+    }
+  }
+
   /** Jeden snimek tahu: klavesnice, radek nahore (`bar`), ocas a efekty. */
   function scene(ctx, m, path, t, timing, bar) {
     const end = timing ? timing.start + timing.swipe : START + SWIPE;
     const after = t - end;
     const drawn = drawnPoints(m, path, t, timing);
     TK.draw(ctx, m, effects(m, path, t, timing), drawn && function () { drawnStroke(ctx, m, drawn); });
+    drawRipples(ctx, m, path, t, timing);
     bar();
     drawDrawnRide(ctx, m, path, t, timing);
     drawTrail(ctx, m, path, t, timing);
+    drawBurst(ctx, m, path, after, timing);
     if (m.s.glow_style === 'ghost') drawGhost(ctx, m, path, after);
   }
 
