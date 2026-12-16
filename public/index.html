@@ -7,42 +7,33 @@
 <meta name="description" content="Galerie vlastních vzhledů klávesnice Tomovnice. Offline klávesnice pro Android bez reklam a telemetrie. Vlož kód, stáhni si cizí vzhled.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231B1B1F'/%3E%3Cpath d='M18 4 9 18h6l-2 10 10-15h-6z' fill='%230080FF'/%3E%3C/svg%3E">
 <meta name="theme-color" content="#451515">
-<link rel="stylesheet" href="/css/style.css?v=5">
+<link rel="stylesheet" href="/css/style.css?v=6">
 </head>
 <body>
 <header id="site-header"></header>
 
 <main class="container">
-  <p class="lead">Vzhledy pro offline klávesnici Tomovnice. Vyber si, zkopíruj kód a vlož ho v aplikaci – nebo se poděl o svůj.</p>
-  <ul class="chips">
-    <li>Klávesnice bez internetu</li>
-    <li>Bez reklam</li>
-    <li>Swipe i ťukání</li>
-  </ul>
-
-  <section id="hero-section" hidden>
-    <h2 class="label">Ukázka psaní tahem</h2>
-    <div class="card hero-card">
-      <div class="kb-combo">
-        <div class="kb-main"><canvas id="hero-canvas" class="kb-canvas" role="img" aria-label="Ukázka psaní tahem, klepnutím otevřeš detail"></canvas></div>
-        <div id="hero-side" class="kb-side"></div>
-      </div>
-      <button type="button" class="btn btn-primary btn-wide" id="hero-copy">Zkopírovat kód</button>
-      <div id="hero-pills" class="pills pills-wrap"></div>
-      <p class="form-note">Vpravo nahoře klepání, dole psaní tahem. Klepni na klávesnici pro detail a kód.</p>
-    </div>
+  <section class="intro">
+    <h1 class="intro-title">Galerie vzhledů</h1>
+    <p class="intro-text">Vzhledy pro offline klávesnici Tomovnice. Vyber si, zkopíruj kód a vlož ho v aplikaci – nebo se poděl o svůj.</p>
+    <ul class="chips">
+      <li>Klávesnice bez internetu</li>
+      <li>Bez reklam</li>
+      <li>Swipe i ťukání</li>
+    </ul>
   </section>
 
-  <section>
-    <h2 class="label">Připravené styly</h2>
-    <div id="featured-grid" class="grid" aria-live="polite"></div>
+  <section id="showcase-section" aria-label="Ukázka vzhledů" hidden>
+    <div id="showcase" class="showcase"></div>
+    <p class="form-note showcase-note">Klepni na klávesnici a uvidíš ukázku klepání i psaní tahem.</p>
   </section>
 
   <section id="galerie">
-    <h2 class="label">Galerie</h2>
+    <h2 class="section-title">Všechny klávesnice</h2>
     <div class="pills" id="sort" role="group" aria-label="Řazení">
-      <button type="button" class="pill" data-sort="stars">Nejlépe hodnocené</button>
       <button type="button" class="pill" data-sort="new">Nejnovější</button>
+      <button type="button" class="pill" data-sort="az">Podle abecedy</button>
+      <button type="button" class="pill" data-sort="stars">Nejvíc hvězdiček</button>
     </div>
     <p id="gallery-count" class="form-note"></p>
     <div id="author-filter" class="author-filter" hidden>
@@ -83,10 +74,10 @@
   </div>
 </footer>
 
-<script src="/js/kb.js?v=5" defer></script>
-<script src="/js/kb-swipe.js?v=5" defer></script>
-<script src="/js/kb-mini.js?v=5" defer></script>
-<script src="/js/common.js?v=5" defer></script>
-<script src="/js/gallery.js?v=5" defer></script>
+<script src="/js/kb.js?v=6" defer></script>
+<script src="/js/kb-swipe.js?v=6" defer></script>
+<script src="/js/kb-mini.js?v=6" defer></script>
+<script src="/js/common.js?v=6" defer></script>
+<script src="/js/gallery.js?v=6" defer></script>
 </body>
 </html>

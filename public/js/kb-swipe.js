@@ -517,7 +517,7 @@
   }
 
   /** Spusti smycku ukazky na platne; vraci { replay, stop, seek }. */
-  TK.play = function (canvas, raw) {
+  TK.play = function (canvas, raw, offset) {
     const m = TK.model(raw);
     const path = buildPath(m);
     const still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -526,7 +526,7 @@
 
     function tick(now) {
       if (!running) return;
-      if (start === null) start = now;
+      if (start === null) start = now - (offset || 0);
       let t = (now - start) % CYCLE;
       // Bez animaci: jeden nehybny snimek, prehraje se jen na tlacitko.
       if (still && !manual) t = START + SWIPE + 800;

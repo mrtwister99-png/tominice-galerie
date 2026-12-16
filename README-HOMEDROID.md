@@ -48,7 +48,9 @@ Bez domény jde adresu jen vyzkoušet: `cloudflared tunnel --url http://localhos
 
 ## 5. Ověřit, že data přežijí nové nasazení
 
-Přidat v galerii hvězdičku, dát **Redeploy** a podívat se, jestli zůstala. Když ne, nastavit proměnnou `GALLERY_DATA_DIR` na složku mimo složku nasazení.
+Homedroid při **Redeploy** vyčistí celou složku nasazení (`git clean -fdx`). Server proto pod `/srv/` ukládá data vedle ní, do `/srv/tominice-galerie-data` (nastavit nic není potřeba).
+
+Přidat v galerii hvězdičku, dát **Redeploy** a podívat se, jestli zůstala. Jinou složku jde určit proměnnou `GALLERY_DATA_DIR`.
 
 Data: `gallery.db` (při záloze i `-wal` a `-shm`), `uploads/`, `secret.txt`.
 

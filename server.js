@@ -19,7 +19,10 @@ const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
 const PAGE_SIZE = 20;
 
-const DATA_DIR = process.env.GALLERY_DATA_DIR || path.join(__dirname, 'data');
+// Homedroid pri kazdem Redeploy vycisti slozku nasazeni /srv/<id> (git clean -fdx), proto tam data byt nesmi.
+const APP_PARENT = path.dirname(__dirname);
+const DATA_DIR = process.env.GALLERY_DATA_DIR ||
+  (APP_PARENT.replace(/\\/g, '/') === '/srv' ? path.join(APP_PARENT, 'tominice-galerie-data') : path.join(__dirname, 'data'));
 const MAX_UPLOAD_TOTAL = 500 * 1024 * 1024;
 const MAX_IMAGES_PER_USER = 20;
 const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
@@ -27,6 +30,17 @@ fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
 const db = new DatabaseSync(path.join(DATA_DIR, 'gallery.db'));
 db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
+
+// Abecedni razeni bez ohledu na velikost pismen a diakritiku.
+db.function('sort_key', { deterministic: true }, function (text) {
+  return String(text).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+});
+
+const SORTS = {
+  new: 'k.created_at DESC, k.id DESC',
+  az: 'sort_key(k.title), k.created_at DESC',
+  stars: 'k.star_count DESC, k.created_at DESC'
+};
 
 /** Obali funkci transakci: chyba vsechny zmeny vrati. */
 function transaction(fn) {
@@ -572,7 +586,7 @@ function listKeyboards(req, options) {
   const countSql = 'SELECT COUNT(*) AS c FROM keyboards k JOIN users u ON u.id = k.user_id ' + where;
   const total = db.prepare(countSql).get.apply(db.prepare(countSql), options.autor ? [options.autor] : []).c;
 
-  const order = options.sort === 'new' ? 'k.created_at DESC' : 'k.star_count DESC, k.created_at DESC';
+  const order = SORTS[options.sort] || SORTS.new;
   const sql = 'SELECT k.*, u.nickname, ' +
     'EXISTS(SELECT 1 FROM stars s WHERE s.keyboard_id = k.id AND s.user_id = ?) AS starred ' +
     'FROM keyboards k JOIN users u ON u.id = k.user_id ' + where + ' ORDER BY ' + order + ' LIMIT ? OFFSET ?';
@@ -592,7 +606,7 @@ app.get('/api/keyboards/featured', function (req, res) {
 
 app.get('/api/keyboards', function (req, res) {
   const page = Math.max(1, parseInt(req.query.page, 10) || 1);
-  const sort = req.query.sort === 'new' ? 'new' : 'stars';
+  const sort = Object.prototype.hasOwnProperty.call(SORTS, req.query.sort) ? req.query.sort : 'new';
   const autor = cleanText(req.query.autor, 20);
   const data = listKeyboards(req, {
     autor: autor,

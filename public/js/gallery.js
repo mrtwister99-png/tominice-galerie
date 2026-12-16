@@ -7,7 +7,7 @@
   if (!TG) return;
 
   const state = {
-    sort: 'stars',
+    sort: 'new',
     page: 1,
     autor: '',
     items: new Map(),
@@ -15,7 +15,7 @@
     total: 0
   };
 
-  const featuredGrid = document.getElementById('featured-grid');
+  const showcase = document.getElementById('showcase');
   const grid = document.getElementById('gallery-grid');
   const emptyBox = document.getElementById('empty-state');
   const pagination = document.getElementById('pagination');
@@ -31,7 +31,7 @@
   /* ------------------------------------------------- right after page load */
 
   const params = new URLSearchParams(location.search);
-  state.sort = params.get('sort') === 'new' ? 'new' : 'stars';
+  state.sort = ['az', 'stars'].indexOf(params.get('sort')) >= 0 ? params.get('sort') : 'new';
   state.page = Math.max(1, parseInt(params.get('page'), 10) || 1);
   state.autor = (params.get('autor') || '').trim().slice(0, 20);
   function markSort() {
@@ -44,7 +44,7 @@
 
   function syncUrl() {
     const next = new URLSearchParams();
-    if (state.sort !== 'stars') next.set('sort', state.sort);
+    if (state.sort !== 'new') next.set('sort', state.sort);
     if (state.page > 1) next.set('page', String(state.page));
     if (state.autor) next.set('autor', state.autor);
     const query = next.toString();
@@ -118,9 +118,9 @@
     return p;
   }
 
-  function buildCard(item, featured) {
+  function buildCard(item) {
     const card = document.createElement('article');
-    card.className = 'card' + (featured ? ' card-featured' : '');
+    card.className = 'card';
     card.tabIndex = 0;
     card.setAttribute('role', 'button');
     card.dataset.id = String(item.id);
@@ -168,11 +168,11 @@
     return card;
   }
 
-  function renderInto(container, items, featured) {
+  function renderInto(container, items) {
     container.innerHTML = '';
     items.forEach(function (item) {
       state.items.set(item.id, item);
-      container.appendChild(buildCard(item, featured));
+      container.appendChild(buildCard(item));
     });
   }
 
@@ -259,7 +259,7 @@
     if (!detailDialog || !detailContent) return;
     detailDialog._item = item;
     detailContent.innerHTML = '';
-    stopHero();
+    stopShowcase();
 
     const accent = item.style && /^#[0-9a-f]{6}$/i.test(item.style.accent_color || '') ? item.style.accent_color : '';
     detailDialog.style.borderColor = accent || 'transparent';
@@ -334,55 +334,67 @@
   if (detailDialog) detailDialog.addEventListener('close', function () {
     if (detailPlayer) detailPlayer.stop();
     detailPlayer = null;
-    startHero();
+    startShowcase();
   });
 
-  /* --------------------------------------------------------- swipe ukazka */
+  /* ------------------------------------------------ vic klavesnic najednou */
 
-  const hero = document.getElementById('hero-canvas');
-  const heroPills = document.getElementById('hero-pills');
-  let heroItem = null;
-  let heroPlayer = null;
-
-  function stopHero() {
-    if (heroPlayer) heroPlayer.stop();
-    heroPlayer = null;
-  }
-
-  function startHero() {
-    stopHero();
-    if (!hero || !heroItem || (detailDialog && detailDialog.open)) return;
-    heroPlayer = window.TK.play(hero, heroItem.style);
-  }
-
-  function showHero(item) {
-    heroItem = item;
-    const side = document.getElementById('hero-side');
-    side.replaceWith(Object.assign(window.TK.side(item.style), { id: 'hero-side' }));
-    heroPills.querySelectorAll('button').forEach(function (btn) {
-      btn.setAttribute('aria-pressed', String(btn.dataset.id === String(item.id)));
+  // Kazda dlazdice prehrava psani tahem; bezi jen ty, ktere jsou na obrazovce.
+  let tiles = [];
+  const watcher = window.IntersectionObserver ? new IntersectionObserver(function (entries) {
+    entries.forEach(function (entry) {
+      const tile = tiles.find(function (t) { return t.canvas === entry.target; });
+      if (!tile) return;
+      tile.visible = entry.isIntersecting;
+      syncTile(tile);
     });
-    startHero();
+  }) : null;
+
+  function syncTile(tile) {
+    const run = tile.visible && !(detailDialog && detailDialog.open);
+    if (run && !tile.player) tile.player = window.TK.play(tile.canvas, tile.item.style, tile.offset);
+    if (!run && tile.player) {
+      tile.player.stop();
+      tile.player = null;
+    }
   }
 
-  function setupHero(items) {
-    if (!hero) return;
-    const usable = items.filter(function (item) { return item.style; });
-    if (!usable.length) return;
-    document.getElementById('hero-section').hidden = false;
-    heroPills.innerHTML = '';
-    usable.forEach(function (item) {
-      const btn = button('pill', item.title, function () { showHero(item); });
-      btn.dataset.id = String(item.id);
-      heroPills.appendChild(btn);
+  function stopShowcase() {
+    tiles.forEach(function (tile) {
+      if (tile.player) tile.player.stop();
+      tile.player = null;
     });
-    showHero(usable[0]);
   }
 
-  if (hero) hero.addEventListener('click', function () { if (heroItem) openDetail(heroItem); });
+  function startShowcase() {
+    tiles.forEach(syncTile);
+  }
 
-  const heroCopy = document.getElementById('hero-copy');
-  if (heroCopy) heroCopy.addEventListener('click', function () { if (heroItem) TG.copyCode(heroItem.code); });
+  function setupShowcase(items) {
+    stopShowcase();
+    if (watcher) watcher.disconnect();
+    showcase.innerHTML = '';
+    tiles = items.filter(function (item) { return item.style; }).slice(0, 6).map(function (item, index) {
+      state.items.set(item.id, item);
+      const figure = element('figure', 'tile');
+      const open = button('tile-open', '', function () { openDetail(item); });
+      open.setAttribute('aria-label', item.title + ', otevřít detail');
+      const canvas = element('canvas', 'kb-canvas');
+      open.appendChild(canvas);
+      const caption = element('figcaption', 'tile-caption');
+      caption.appendChild(element('span', 'tile-title', item.title));
+      caption.appendChild(button('tile-copy', 'Kopírovat', function () { TG.copyCode(item.code); }));
+      figure.appendChild(open);
+      figure.appendChild(caption);
+      showcase.appendChild(figure);
+      return { item: item, canvas: canvas, offset: index * 1400, visible: !watcher, player: null };
+    });
+    document.getElementById('showcase-section').hidden = !tiles.length;
+    tiles.forEach(function (tile) {
+      if (watcher) watcher.observe(tile.canvas);
+      else syncTile(tile);
+    });
+  }
 
   /* --------------------------------------------------------- pagination */
 
@@ -442,11 +454,10 @@
   }
 
   async function loadFeatured() {
-    if (!featuredGrid) return;
+    if (!showcase) return;
     try {
       const data = await TG.api('/api/keyboards/featured');
-      renderInto(featuredGrid, data.items || [], true);
-      setupHero(data.items || []);
+      setupShowcase(data.items || []);
     } catch (err) {
       /* the featured block is optional decoration */
     }
@@ -473,7 +484,7 @@
         return loadGallery();
       }
       grid.innerHTML = '';
-      renderInto(grid, data.items || [], false);
+      renderInto(grid, data.items || []);
 
       if (emptyBox) emptyBox.hidden = state.total !== 0;
       if (countEl) {
