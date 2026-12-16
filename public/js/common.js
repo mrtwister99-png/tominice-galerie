@@ -248,7 +248,7 @@
               '<label for="reg-pass2">Heslo znovu</label>' +
               '<input type="password" id="reg-pass2" name="password2" autocomplete="new-password" minlength="8" required>' +
             '</div>' +
-            '<label class="check"><input type="checkbox" id="reg-saved"> Uložil jsem si obnovovací kód</label>' +
+            '<label class="check"><input type="checkbox" id="reg-saved"> Rozumím – kód si opíšu na papír.</label>' +
             '<p class="hint" style="margin-top:-10px">Kód se zobrazí po dokončení registrace. E-mail tu nemáme.</p>' +
             '<p class="form-error" role="alert"></p>' +
             '<button class="btn btn-primary" type="submit">Registrovat</button>' +
@@ -284,7 +284,7 @@
           '<p id="recovery-text">Ulož si tento kód. Bez něj nejde obnovit heslo, e-mail tu nemáme.</p>' +
           '<div class="recovery-code" id="recovery-code"></div>' +
           '<button type="button" class="btn btn-primary" id="recovery-copy">Kopírovat kód</button>' +
-          '<label class="check"><input type="checkbox" id="recovery-confirm"> Uložil jsem si kód</label>' +
+          '<label class="check"><input type="checkbox" id="recovery-confirm"> Rozumím – kód si opíšu na papír.</label>' +
           '<button type="button" class="btn btn-primary" id="recovery-continue" disabled>Pokračovat</button>' +
         '</div>' +
       '</dialog>' +
@@ -423,7 +423,7 @@
         return;
       }
       if (!savedCode) {
-        errorEl.textContent = 'Potvrď, že si uložíš obnovovací kód.';
+        errorEl.textContent = 'Potvrď, že si kód opíšeš na papír.';
         return;
       }
 

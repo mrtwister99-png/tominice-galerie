@@ -419,7 +419,7 @@ app.post('/api/register', async function (req, res, next) {
   if (password.length < 8) return fail(res, 400, 'Heslo musí mít aspoň 8 znaků.');
   if (password.length > 200) return fail(res, 400, 'Heslo je příliš dlouhé.');
   if (password !== password2) return fail(res, 400, 'Hesla se neshodují.');
-  if (!savedCode) return fail(res, 400, 'Potvrď, že si uložíš obnovovací kód.');
+  if (!savedCode) return fail(res, 400, 'Potvrď, že si kód opíšeš na papír.');
 
   const ipHash = hashIp(clientIp(req));
   if (recentIpCount('reg_attempts', ipHash, HOUR) >= 10) {
