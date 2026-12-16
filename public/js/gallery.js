@@ -369,10 +369,10 @@
 
   const TILES = 6;
   const ROTATE_MS = 4000;
-  let pool = [];        // klavesnice, ktere teprve prijdou na radu
-  let nextSlot = 0;
+  const MOVE_MS = 800;
+  let pool = [];        // fronta klavesnic, ktere cekaji na navrat nahoru
   let rotateTimer = 0;
-  let poolLoading = false;
+  const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   function makeTile(item, offset) {
     state.items.set(item.id, item);
@@ -399,7 +399,6 @@
     if (watcher) watcher.disconnect();
     clearInterval(rotateTimer);
     showcase.innerHTML = '';
-    nextSlot = 0;
     tiles = items.slice(0, TILES).map(function (item, index) { return makeTile(item, index * 1400); });
     pool = items.slice(TILES);
     tiles.forEach(function (tile) {
@@ -407,43 +406,64 @@
       watchTile(tile);
     });
     document.getElementById('showcase-section').hidden = !tiles.length;
-    // Protacet je co, jen kdyz je klavesnic vic nez dlazdic.
-    if (pool.length) rotateTimer = setInterval(rotate, ROTATE_MS);
+    rotateTimer = setInterval(rotate, ROTATE_MS);
   }
 
-  function shownIds() {
-    return tiles.map(function (t) { return t.item.id; });
+  function slide(el, x, y, leaving) {
+    const away = 'translate(' + x + 'px, ' + y + 'px)';
+    return el.animate(
+      [{ transform: leaving ? 'none' : away }, { transform: leaving ? away : 'none' }],
+      { duration: MOVE_MS, easing: 'ease-in-out', fill: leaving ? 'forwards' : 'none' });
   }
 
-  async function refillPool() {
-    if (poolLoading) return;
-    poolLoading = true;
-    try {
-      const data = await TG.api('/api/keyboards/random');
-      const shown = shownIds();
-      pool = (data.items || []).filter(function (item) { return shown.indexOf(item.id) < 0; });
-    } catch (err) {
-      /* zkusi se pri dalsim kole */
-    }
-    poolLoading = false;
-  }
-
-  // Vymeni jednu dlazdici; nikdy ne tu, na ktere je mys nebo vyber z klavesnice.
+  // Posuv po radach: spodni rada odjede doprava, ostatni sjedou o radu niz a nahoru prijede zleva nova.
   function rotate() {
     if (document.hidden || (detailDialog && detailDialog.open)) return;
-    if (!pool.length) {
-      refillPool();
+    // Pod mysi nebo pri ovladani klavesnici se nehybe.
+    if ((window.matchMedia('(hover: hover)').matches && showcase.matches(':hover')) || showcase.querySelector(':focus-visible')) return;
+    const columns = getComputedStyle(showcase).gridTemplateColumns.split(' ').length;
+    if (tiles.length <= columns) return;
+
+    const before = tiles.map(function (t) { return t.figure.getBoundingClientRect(); });
+    const stay = tiles.slice(0, tiles.length - columns);
+    const leaving = tiles.slice(tiles.length - columns);
+    leaving.forEach(function (tile) { pool.push(tile.item); });
+    const coming = pool.splice(0, columns).map(function (item, i) { return makeTile(item, leaving[i].offset); });
+
+    // Odjizdejici dlazdice zustanou na miste mimo mrizku, dokud nezmizi za okrajem.
+    const base = showcase.getBoundingClientRect();
+    leaving.forEach(function (tile, i) {
+      const at = before[stay.length + i], style = tile.figure.style;
+      if (watcher) watcher.unobserve(tile.canvas);
+      if (tile.player) tile.player.stop();
+      tile.player = null;
+      tile.figure.inert = true;
+      style.position = 'absolute';
+      style.left = (at.left - base.left) + 'px';
+      style.top = (at.top - base.top) + 'px';
+      style.width = at.width + 'px';
+      style.height = at.height + 'px';
+    });
+    tiles = coming.concat(stay);
+    showcase.prepend.apply(showcase, coming.map(function (t) { return t.figure; }));
+    coming.forEach(watchTile);
+
+    if (calm) {
+      leaving.forEach(function (tile) { tile.figure.remove(); });
       return;
     }
-    const index = nextSlot++ % tiles.length;
-    const old = tiles[index];
-    if (old.figure.matches(':hover') || old.figure.contains(document.activeElement)) return;
-    const tile = makeTile(pool.shift(), old.offset);
-    if (watcher) watcher.unobserve(old.canvas);
-    if (old.player) old.player.stop();
-    showcase.replaceChild(tile.figure, old.figure);
-    tiles[index] = tile;
-    watchTile(tile);
+    const screen = document.documentElement.clientWidth;
+    leaving.forEach(function (tile, i) {
+      const done = function () { tile.figure.remove(); };
+      slide(tile.figure, screen - before[stay.length + i].left, 0, true).finished.then(done, done);
+    });
+    stay.forEach(function (tile, i) {
+      const now = tile.figure.getBoundingClientRect();
+      slide(tile.figure, before[i].left - now.left, before[i].top - now.top, false);
+    });
+    coming.forEach(function (tile) {
+      slide(tile.figure, -tile.figure.getBoundingClientRect().right, 0, false);
+    });
   }
 
   /* --------------------------------------------------------- pagination */
