@@ -274,14 +274,73 @@
   }
 
   // Jedna klavesa; `e` jsou docasne efekty: trace/done/press (0..1), rot, lift.
+  // Pseudonahodne cislo 0..1; stejne vstupy = stejna hodnota.
+  function rnd(a, b) {
+    const n = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
+    return n - Math.floor(n);
+  }
+
+  // Vybarveni po tahu (FillFx): barva se rozleje z jedne strany, na cele je jemny lesk.
+  function sideFill(ctx, x, y, w, h, f, c1, c2) {
+    const side = f.side;
+    // 0 zleva, 1 zprava, 2 zdola, 3 shora.
+    const g = ctx.createLinearGradient(side === 1 ? x + w : x, side === 2 ? y + h : y,
+      side === 0 ? x + w : x, side === 3 ? y + h : y);
+    const front = f.p * 1.12;
+    const stop = function (at) { return Math.min(1, Math.max(0, at)); };
+    const color = mix(c1, c2, 0.5);
+    g.addColorStop(0, css(color, f.a));
+    g.addColorStop(stop(front - 0.12), css(mix(color, WHITE, 0.5 * (1 - f.p)), f.a));
+    g.addColorStop(stop(front), css(color, front >= 1.12 ? f.a : 0));
+    ctx.fillStyle = g;
+    ctx.fillRect(x, y, w, h);
+  }
+
+  // Pixelious (PixelFx): ctverecky se rodi v nahodnem poradi s presahem a na konci se jeden po druhem zmensi.
+  function pixelFill(ctx, x, y, w, h, f, c1, c2) {
+    const cell = w / f.cols;
+    for (let row = 0; row * cell < h; row++) {
+      for (let c = 0; c < f.cols; c++) {
+        const id = f.key * 97 + row * f.cols + c;
+        const born = Math.min(1, Math.max(0, (f.p - rnd(id, 1) * 0.78) / 0.22));
+        const back = born - 1;
+        let size = born <= 0 ? 0 : 1 + 2.7 * back * back * back + 1.7 * back * back;
+        size *= Math.min(1, Math.max(0, (f.a - rnd(id, 2) * 0.7) / 0.3));
+        if (size <= 0) continue;
+        let color = c2 && (c % 2 === 0) !== (rnd(Math.floor(c / 2) + row * 31, 3) < 0.5) ? c2 : c1;
+        const tone = rnd(id, 4) - 0.5 + 0.12 * Math.sin(f.t * 18 + rnd(id, 5) * 6.28);
+        color = tone < 0 ? mix(color, [0, 0, 0], -tone * 0.5) : mix(color, WHITE, tone * 0.5);
+        color = mix(color, WHITE, (1 - born) * 0.85);
+        const side = cell * size;
+        ctx.fillStyle = css(color, 0.4 + 0.6 * f.a);
+        ctx.fillRect(x + c * cell + (cell - side) / 2, y + row * cell + (cell - side) / 2, side + 0.4, side + 0.4);
+      }
+    }
+  }
+
+  // Barvy po klepnuti (PaintFx): vlna barvy od nahodneho mista na okraji.
+  function paintFill(ctx, x, y, w, h, f) {
+    const angle = f.seed * Math.PI * 2;
+    const ox = x + w / 2 + Math.cos(angle) * w * 0.45, oy = y + h / 2 + Math.sin(angle) * h * 0.45;
+    const reach = Math.hypot(w, h) * 1.05;
+    const e = f.flood * f.flood * (3 - 2 * f.flood);
+    const front = Math.max(0.01, e * reach * 1.15);
+    const g = ctx.createRadialGradient(ox, oy, 0, ox, oy, front);
+    g.addColorStop(0, css(f.c1, f.a));
+    g.addColorStop(0.85, css(mix(mix(f.c1, f.c2, 0.45), WHITE, 0.5 * (1 - f.flood)), f.a));
+    g.addColorStop(1, css(f.c2, f.flood >= 1 ? f.a : 0));
+    ctx.fillStyle = g;
+    ctx.fillRect(x, y, w, h);
+  }
+
   // `overlay` kresli pres plochu klavesy, ale pod znak (cara "Kresleni").
   function drawKey(ctx, m, k, e, overlay) {
     const s = m.s, th = m.th, L = m.L;
     const cx = k.vx + k.vw / 2;
     const cy = k.y + k.h / 2;
-    const scale = e.scale || 1 - 0.06 * (e.press || 0);
-    const hw = Math.max(1, (k.vw / 2 - L.padX) * scale);
-    const hh = Math.max(1, (k.h / 2 - L.padY) * scale);
+    const scale = e.scale !== undefined ? e.scale : 1 - 0.06 * (e.press || 0);
+    const hw = Math.max(0.01, (k.vw / 2 - L.padX) * scale);
+    const hh = Math.max(0.01, (k.h / 2 - L.padY) * scale);
     const r = s.key_radius_dp;
     const isChar = k.kind === 'char';
     const special = !isChar && k.kind !== 'space';
@@ -339,6 +398,15 @@
       ctx.fillStyle = css(doneColor, (e.doneFill === undefined ? 0.5 : e.doneFill) * e.done);
       ctx.fill();
     }
+    if (e.fill || e.pixels || e.paint) {
+      ctx.save();
+      roundRect(ctx, cx - hw, cy - hh, hw * 2, hh * 2, r);
+      ctx.clip();
+      if (e.fill) sideFill(ctx, cx - hw, cy - hh, hw * 2, hh * 2, e.fill, doneColor, col(s.glow_color2, doneColor));
+      if (e.pixels) pixelFill(ctx, cx - hw, cy - hh, hw * 2, hh * 2, e.pixels, doneColor, col(s.glow_color2, null));
+      if (e.paint) paintFill(ctx, cx - hw, cy - hh, hw * 2, hh * 2, e.paint);
+      ctx.restore();
+    }
 
     if (e.tap > 0 && e.tapFill) {
       roundRect(ctx, cx - hw, cy - hh, hw * 2, hh * 2, r);
@@ -379,7 +447,8 @@
       const traceText = col(s.trace_text_color, null);
       if (traceText) fg = mix(fg, traceText, trace);
     }
-    if (e.done > 0.3) fg = col(s.passed_text_color, lum(doneColor) > 0.55 ? INK : WHITE);
+    const success = Math.max(e.done || 0, e.fill ? e.fill.p * e.fill.a : 0, e.pixels ? e.pixels.p * e.pixels.a : 0);
+    if (success > 0) fg = mix(fg, col(s.passed_text_color, lum(doneColor) > 0.55 ? INK : WHITE), Math.min(1, success));
     if (e.textColor) fg = e.textColor;
     if (e.tap > 0.4) fg = col(s.tap_text_color, e.tapFill ? (lum(e.tapColor) > 0.55 ? INK : WHITE) : fg);
 
@@ -404,6 +473,8 @@
       ctx.fillStyle = second && !(trace > 0.5) && !(e.done > 0.3) ?
         grad(ctx, tx, ty, size * 0.45, size * 0.4, k.digit ? s.digit_text_grad_dir : s.text_grad_dir, fg, second) : css(fg);
       ctx.save();
+      if (e.labelAlpha !== undefined) ctx.globalAlpha *= e.labelAlpha;
+      if (e.labelScale !== undefined) { ctx.translate(tx, ty); ctx.scale(e.labelScale, e.labelScale); ctx.translate(-tx, -ty); }
       if (e.rot) { ctx.translate(tx, ty); ctx.rotate(e.rot); ctx.translate(-tx, -ty); }
       const y = baseline(ctx, ty);
       const outlined = k.digit ? s.digit_char_outline : s.char_outline;

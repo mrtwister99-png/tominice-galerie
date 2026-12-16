@@ -17,6 +17,7 @@
   const SAMPLE_MS = 8;         // telefon posila polohu prstu asi 120x za sekundu
   const TAIL_DELAY = 850, LINE_LENGTH = 293, FIRE_LENGTH = 220, TRAIL_POINTS = 320, FIRE_POINTS = 140;
   const FIRE_OUT = 1150, FIRE_FLICKER = 70, PASSED_FADE = 750, DRAWN_HOLD = 2500, DRAWN_RIDE = 800;
+  const FLY_MS = 450, FLY_HOLD = 780, FLY_FADE = 300;
   const FIRE_HOT = [255, 224, 112], FIRE_MID = [255, 122, 0], FIRE_COLD = [179, 32, 10];
 
   function clamp(t) { return Math.min(1, Math.max(0, t)); }
@@ -165,19 +166,47 @@
     motion(m, data, tNow, swipe, at);
     const after = t - end;
     if (after < 0) return fx;
-    const glow = TK.col(s.glow_color, m.th.accent);
-    path.stops.forEach(function (stop, n) {
-      const e = at(stop.i);
-      if (s.glow_style === 'neon') {
-        e.done = Math.max(e.done || 0, pulse(after - 150 - n * 280, 520, 400, 300));
-      } else if (s.glow_style === 'paint') {
-        e.done = Math.max(e.done || 0, pulse(after - 150 - n * 110, 450, 150, 300));
-        e.doneFill = 0.85;
-      } else if (s.glow_style === 'flip') {
-        const q = clamp((after - 150 - n * 140) / 450);
-        if (q > 0 && q < 1) { e.rot = q * Math.PI * 2; e.textColor = glow; }
-      }
-    });
+    const stops = path.stops;
+    // Casovani jako v aplikaci: Postupne (BLINK_*), Vyplneni (FILL_*), Pixelious, Otoceni a Text.
+    if (s.glow_style === 'neon') {
+      const hold = (stops.length - 1) * 280 + 520 + 400;
+      const fade = after > hold ? 1 - (after - hold) / 300 : 1;
+      const seen = new Set();
+      stops.forEach(function (stop, n) {
+        if (seen.has(stop.i)) return;
+        seen.add(stop.i);
+        const x = clamp((after - n * 280) / 520);
+        if (x > 0 && fade > 0) {
+          at(stop.i).done = (1 - (1 - x) * (1 - x)) * fade;
+          at(stop.i).doneFill = 1;
+        }
+      });
+    } else if (s.glow_style === 'paint' || s.glow_style === 'pixel') {
+      const pixel = s.glow_style === 'pixel';
+      const fillIn = pixel ? 950 : 450, fillHold = pixel ? 250 : 150;
+      const f = clamp(after / fillIn);
+      const p = 1 - (1 - f) * (1 - f);
+      const a = after < fillIn + fillHold ? 1 : 1 - (after - fillIn - fillHold) / 300;
+      if (a > 0) stops.forEach(function (stop, n) {
+        if (pixel) at(stop.i).pixels = { p: p, a: a, cols: [3, 4, 6, 8][n % 4], key: stop.i, t: after / (fillIn + fillHold + 300) };
+        else at(stop.i).fill = { p: p, a: a, side: (stop.i * 7 + 1) % 4 };
+      });
+    } else if (s.glow_style === 'flip') {
+      const glow = TK.col(s.glow_color, m.th.accent);
+      stops.forEach(function (stop, n) {
+        const target = (rand(stop.i, n, 1) < 0.5 ? 1 : -1) * (90 + rand(stop.i, n, 2) * 90);
+        const up = Math.abs(target) / 10 * 30, dt = after - n * 110;
+        if (dt < 0 || dt >= up * 2 + 250) return;
+        const deg = dt < up ? target * dt / up : dt < up + 250 ? target : target * (1 - (dt - up - 250) / up);
+        const strength = dt < up + 250 ? 1 : clamp(1 - (dt - up - 250) / up);
+        at(stop.i).rot = deg * Math.PI / 180;
+        at(stop.i).textColor = TK.mix(m.th.text, glow, strength);
+      });
+    } else if (s.glow_style === 'ghost' && after < FLY_MS + FLY_HOLD + FLY_FADE) {
+      // Pismena na klavesach zmizi, dokud je slovo nahore.
+      const label = after < FLY_MS + FLY_HOLD ? 0 : (after - FLY_MS - FLY_HOLD) / FLY_FADE;
+      stops.forEach(function (stop) { at(stop.i).labelAlpha = label; });
+    }
     return fx;
   }
 
@@ -440,55 +469,61 @@
 
   /* --------------------------------------------------- po uspesnem slove */
 
-  function drawPixels(ctx, m, path, after) {
-    const glow = TK.col(m.s.glow_color, m.th.accent);
-    path.stops.forEach(function (stop, n) {
-      const a = pulse(after - 150 - n * 160, 350, 250, 300);
-      if (a <= 0) return;
-      const k = m.L.keys[stop.i];
-      const w = k.vw - m.L.padX * 2, h = k.h - m.L.padY * 2;
-      for (let c = 0; c < 30; c++) {
-        if (((c * 17 + stop.i * 7) % 30) / 30 > a) continue;
-        ctx.fillStyle = TK.css(glow, 0.8);
-        ctx.fillRect(k.vx + m.L.padX + (c % 5) * w / 5, k.y + m.L.padY + Math.floor(c / 5) * h / 6, w / 5, h / 6);
-      }
-    });
-  }
-
-  // Styl "Text": pismena vyleti z klaves, slozi slovo, vyskoci a vrati se.
+  // Styl "Text" (drawFly): pismena vyleti z klaves, slozi slovo, to vyskoci, problikne, vrati velikost a zmizi.
   function drawGhost(ctx, m, path, after) {
-    if (after < 0 || after > 1700) return;
+    if (after < 0 || after >= FLY_MS + FLY_HOLD + FLY_FADE) return;
     const s = m.s;
     const color = TK.col(s.glow_color, m.th.accent);
     const color2 = TK.col(s.glow_color2, color);
-    ctx.font = TK.fontCss(s, s.label_weight, 19 * s.key_text_percent / 100);
+    const width = m.W || TK.WIDTH;
+    const word = (m.word || SUGGEST[1]).split('');
+    const startSize = 19 * s.key_text_percent / 100;
+    ctx.save();
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const word = (m.word || SUGGEST[1]).split('');
-    const width = m.W || TK.WIDTH;
-    const widths = word.map(function (c) { return ctx.measureText(c).width; });
-    const total = widths.reduce(function (a, b) { return a + b; }, 0);
-    const shrink = Math.min(1, (width - (m.W ? 8 : 40)) / (total * 1.5));
-    const scale = shrink * (1 + 0.5 * pulse(after - 450, 130, 100, 300));
-    const wy = Math.max(m.L.bar / 2, (Number(s.word_y) || 0) * m.L.height);
-    const wx = (s.word_x === undefined ? 0.5 : Number(s.word_x)) * width;
-    let x = Math.min(width - total * scale / 2, Math.max(total * scale / 2, wx)) - total * scale / 2;
+    let endSize = startSize * 1.6;
+    ctx.font = TK.fontCss(s, s.label_weight, endSize);
+    let widths = word.map(function (c) { return ctx.measureText(c).width; });
+    let total = widths.reduce(function (a, b) { return a + b; }, 0);
+    if (total > width * 0.92) {
+      const shrink = width * 0.92 / total;
+      endSize *= shrink;
+      widths = widths.map(function (w) { return w * shrink; });
+      total = width * 0.92;
+    }
+    const popScale = Math.min(1.5, Math.max(1, width * 0.98 / total));
+    const e = 1 - Math.pow(1 - clamp(after / FLY_MS), 2);
+    let pop = 0;
+    if (after > FLY_MS) {
+      const pt = after - FLY_MS;
+      pop = pt < 130 ? pt / 130 : Math.pow(1 - clamp((pt - 130) / 650), 2);
+    }
+    const scale = 1 + (popScale - 1) * pop;
+    const size = (startSize + (endSize - startSize) * e) * scale;
+    const alpha = after < FLY_MS + FLY_HOLD ? 1 : clamp(1 - (after - FLY_MS - FLY_HOLD) / FLY_FADE);
+    const half = total * popScale / 2;
+    const at = s.word_x === undefined ? 0.5 : Number(s.word_x);
+    const center = half * 2 >= width ? width / 2 : Math.min(width - half, Math.max(half, width * at));
+    const landY = Math.max(m.L.bar / 2, (Number(s.word_y) || 0) * m.L.height);
+    const flash = TK.luminance(color) > 0.6 ? [255, 45, 85] : [255, 230, 0];
+    const own = TK.col(s.done_char_outline_color, null) || (s.char_outline ? TK.col(s.char_outline_color, m.th.accent) : null);
+    ctx.font = TK.fontCss(s, s.label_weight, size);
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = size * 0.14;
+    let x = center - total / 2;
     word.forEach(function (c, i) {
       const k = m.L.keys[path.stops[i].i];
-      const from = { x: k.x + k.w / 2, y: k.y + k.h / 2 };
-      const to = { x: x + widths[i] * scale / 2, y: wy };
-      x += widths[i] * scale;
-      const q = ease(after / 450) * (1 - ease((after - 700) / 650));
-      const alpha = 1 - clamp((after - 1350) / 300);
-      ctx.save();
-      ctx.translate(from.x + (to.x - from.x) * q, from.y + (to.y - from.y) * q);
-      ctx.scale(1 + (scale - 1) * q, 1 + (scale - 1) * q);
-      ctx.fillStyle = TK.css(TK.mix(color, color2, i / word.length), alpha);
-      ctx.shadowColor = TK.css(m.th.bg, alpha);
-      ctx.shadowBlur = 6;
-      ctx.fillText(c, 0, 0);
-      ctx.restore();
+      const to = x + widths[i] / 2;
+      x += widths[i];
+      const tx = center + (to - center) * scale;
+      const px = k.vx + k.vw / 2 + (tx - k.vx - k.vw / 2) * e;
+      const py = k.y + k.h / 2 + (landY - k.y - k.h / 2) * e;
+      ctx.strokeStyle = own ? TK.css(own, alpha) : TK.css([0, 0, 0], 0.6 * alpha);
+      ctx.fillStyle = TK.css(TK.mix(TK.mix(color, color2, i / word.length), flash, pop), alpha);
+      ctx.strokeText(c, px, py);
+      ctx.fillText(c, px, py);
     });
+    ctx.restore();
   }
 
   /** Jeden snimek tahu: klavesnice, radek nahore (`bar`), ocas a efekty. */
@@ -499,7 +534,6 @@
     TK.draw(ctx, m, effects(m, path, t, timing), drawn && function () { drawnStroke(ctx, m, drawn); });
     bar();
     drawDrawnRide(ctx, m, path, t, timing);
-    if (m.s.glow_style === 'pixel') drawPixels(ctx, m, path, after);
     drawTrail(ctx, m, path, t, timing);
     if (m.s.glow_style === 'ghost') drawGhost(ctx, m, path, after);
   }
