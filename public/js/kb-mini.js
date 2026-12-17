@@ -233,7 +233,7 @@
   function cutHalves(ctx, m, k, i, q, cx, cy, hw, hh, filled) {
     const s = m.s;
     const ease = q * q, reach = hw * 0.9 * q, fall = hh * 2.2 * ease;
-    const tilt = (rnd(i, 4) - 0.5) * 50 * Math.PI / 180;
+    const tilt = rnd(i, 4) * Math.PI * 2;
     const big = (hw + hh) * 2;
     const outlined = !!s.char_outline;
     [-1, 1].forEach(function (dir) {
