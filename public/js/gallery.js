@@ -409,14 +409,15 @@
     rotateTimer = setInterval(rotate, ROTATE_MS);
   }
 
-  function slide(el, x, y, leaving) {
+  function slide(el, x, y, leaving, delay) {
     const away = 'translate(' + x + 'px, ' + y + 'px)';
     return el.animate(
       [{ transform: leaving ? 'none' : away }, { transform: leaving ? away : 'none' }],
-      { duration: MOVE_MS, easing: 'ease-in-out', fill: leaving ? 'forwards' : 'none' });
+      { duration: MOVE_MS, delay: delay || 0, easing: 'ease-in-out', fill: leaving ? 'forwards' : 'backwards' });
   }
 
-  // Posuv po radach: spodni rada odjede doprava, ostatni sjedou o radu niz a nahoru prijede zleva nova.
+  // Posuv po radach, jedna rada po druhe: spodni rada odjede doprava, az je pryc, sjede o radu niz
+  // rada nad ni, pak dalsi, a nakonec nahoru prijede zleva nova rada.
   function rotate() {
     if (document.hidden || (detailDialog && detailDialog.open)) return;
     // Pod mysi nebo pri ovladani klavesnici se nehybe.
@@ -457,12 +458,14 @@
       const done = function () { tile.figure.remove(); };
       slide(tile.figure, screen - before[stay.length + i].left, 0, true).finished.then(done, done);
     });
+    const rows = Math.ceil(stay.length / columns);
     stay.forEach(function (tile, i) {
       const now = tile.figure.getBoundingClientRect();
-      slide(tile.figure, before[i].left - now.left, before[i].top - now.top, false);
+      const row = Math.floor(i / columns);
+      slide(tile.figure, before[i].left - now.left, before[i].top - now.top, false, (rows - row) * MOVE_MS);
     });
     coming.forEach(function (tile) {
-      slide(tile.figure, -tile.figure.getBoundingClientRect().right, 0, false);
+      slide(tile.figure, -tile.figure.getBoundingClientRect().right, 0, false, rows * MOVE_MS);
     });
   }
 
