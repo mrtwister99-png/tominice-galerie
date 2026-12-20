@@ -10,7 +10,10 @@
     sort: 'new',
     page: 1,
     autor: '',
-    mine: false,
+    scope: '',
+    q: '',
+    tone: '', layout: '', numrow: '', tap: '', tag: '',
+    pageList: [],
     items: new Map(),
     totalPages: 1,
     total: 0
@@ -21,7 +24,13 @@
   const emptyBox = document.getElementById('empty-state');
   const pagination = document.getElementById('pagination');
   const sortSelect = document.getElementById('sort');
-  const mineBtn = document.getElementById('filter-mine');
+  const scopeBox = document.getElementById('scope');
+  const searchInput = document.getElementById('search');
+  const filtersToggle = document.getElementById('filters-toggle');
+  const filtersPanel = document.getElementById('filters-panel');
+  const filterBadge = document.getElementById('filter-badge');
+  const filtersReset = document.getElementById('filters-reset');
+  const FILTERS = ['tone', 'layout', 'numrow', 'tap', 'tag'];
   const countEl = document.getElementById('gallery-count');
   const userPage = document.getElementById('user-page');
   const detailDialog = document.getElementById('detail-dialog');
@@ -32,9 +41,14 @@
   /* ------------------------------------------------- right after page load */
 
   const params = new URLSearchParams(location.search);
-  state.sort = ['az', 'stars'].indexOf(params.get('sort')) >= 0 ? params.get('sort') : 'new';
+  state.sort = ['az', 'stars', 'copies'].indexOf(params.get('sort')) >= 0 ? params.get('sort') : 'new';
   state.page = Math.max(1, parseInt(params.get('page'), 10) || 1);
-  state.mine = !userPage && params.get('mine') === '1';
+  if (!userPage) {
+    const scope = params.get('mine') === '1' ? 'mine' : params.get('scope');
+    state.scope = ['mine', 'fav', 'follow'].indexOf(scope) >= 0 ? scope : '';
+    state.q = (params.get('q') || '').trim().slice(0, 40);
+  }
+  FILTERS.forEach(function (key) { state[key] = params.get(key) || ''; });
   if (userPage) {
     state.autor = (params.get('jmeno') || '').trim().slice(0, 20);
   } else if (params.get('autor')) {
@@ -50,19 +64,57 @@
   }
   markSort();
 
-  // Filtr "Moje" se ukaze jen prihlasenemu.
-  function syncMineButton() {
-    if (!mineBtn) return;
+  // Hodnoty filtru do ovladacich prvku; neplatna hodnota z adresy se zahodi.
+  function syncControls() {
+    FILTERS.forEach(function (key) {
+      if (key === 'tag') {
+        if (!TG.TAGS[state.tag]) state.tag = '';
+        return;
+      }
+      const select = document.getElementById('f-' + key);
+      if (!select) return;
+      select.value = state[key];
+      if (select.value !== state[key]) { state[key] = ''; select.value = ''; }
+    });
+    document.querySelectorAll('#f-tags .tag-chip').forEach(function (chip) {
+      chip.setAttribute('aria-pressed', String(chip.dataset.tag === state.tag));
+    });
+    if (searchInput && searchInput.value !== state.q) searchInput.value = state.q;
+    const count = FILTERS.filter(function (key) { return state[key] !== ''; }).length;
+    if (filterBadge) {
+      filterBadge.hidden = !count;
+      filterBadge.textContent = String(count);
+    }
+    if (filtersPanel && count && filtersPanel.hidden) setPanel(true);
+  }
+
+  function setPanel(open) {
+    if (!filtersPanel) return;
+    filtersPanel.hidden = !open;
+    filtersToggle.setAttribute('aria-expanded', String(open));
+  }
+
+  // Oblibene, Moje a Sledovani autori se ukazou jen prihlasenemu.
+  function syncScope() {
+    if (!scopeBox) return;
     const me = TG.current();
-    mineBtn.hidden = !me;
-    if (!me && state.mine) state.mine = false;
-    mineBtn.setAttribute('aria-pressed', String(state.mine));
+    scopeBox.hidden = !me;
+    if (!me && state.scope) state.scope = '';
+    scopeBox.querySelectorAll('button').forEach(function (btn) {
+      btn.setAttribute('aria-pressed', String(btn.dataset.scope === state.scope));
+    });
+  }
+
+  function hasFilters() {
+    return !!(state.q || state.scope || FILTERS.some(function (key) { return state[key] !== ''; }));
   }
 
   function syncUrl() {
     const next = new URLSearchParams();
     if (state.sort !== 'new') next.set('sort', state.sort);
-    if (state.mine) next.set('mine', '1');
+    if (state.scope) next.set('scope', state.scope);
+    if (state.q) next.set('q', state.q);
+    FILTERS.forEach(function (key) { if (state[key] !== '') next.set(key, state[key]); });
     if (state.page > 1) next.set('page', String(state.page));
     if (userPage) next.set('jmeno', state.autor);
     const query = next.toString();
@@ -106,9 +158,47 @@
     btn.textContent = 'Zkopírovat kód';
     btn.addEventListener('click', function (event) {
       event.stopPropagation();
-      TG.copyCode(item.code);
+      TG.copyCode(item);
     });
     return btn;
+  }
+
+  function favLabel(item) {
+    return item.favorited ? '♥ Uloženo' : '♡ Uložit';
+  }
+
+  function makeFavButton(item) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn btn-fav' + (item.favorited ? ' is-fav' : '');
+    btn.dataset.favBtn = String(item.id);
+    btn.textContent = favLabel(item);
+    btn.title = 'Uložit do oblíbených (vidíš je jen ty)';
+    btn.addEventListener('click', function (event) {
+      event.stopPropagation();
+      toggleFav(item);
+    });
+    return btn;
+  }
+
+  // Stitky jdou proklikat: nastavi filtr.
+  function makeTags(item) {
+    const list = element('div', 'card-tags');
+    (item.tags || []).forEach(function (key) {
+      if (!TG.TAGS[key]) return;
+      const chip = button('tag-chip small', TG.TAGS[key], function (event) {
+        event.stopPropagation();
+        setTag(key);
+      });
+      list.appendChild(chip);
+    });
+    return list;
+  }
+
+  function makeCopies(item) {
+    const p = element('p', 'copies', TG.copiesText(item.copy_count || 0));
+    p.dataset.copiesFor = String(item.id);
+    return p;
   }
 
   function makeMedia(item) {
@@ -169,10 +259,13 @@
 
     body.appendChild(titleRow);
     body.appendChild(makeAuthor(item));
+    if ((item.tags || []).length) body.appendChild(makeTags(item));
+    body.appendChild(makeCopies(item));
+    actions.appendChild(makeFavButton(item));
     body.appendChild(actions);
     card.appendChild(body);
 
-    function open() { openDetail(item); }
+    function open() { openDetail(item, state.pageList); }
     card.addEventListener('click', open);
     card.addEventListener('keydown', function (event) {
       if (event.target !== card) return;
@@ -187,6 +280,7 @@
 
   function renderInto(container, items) {
     container.innerHTML = '';
+    state.pageList = items;
     items.forEach(function (item) {
       state.items.set(item.id, item);
       container.appendChild(buildCard(item));
@@ -199,12 +293,8 @@
 
   // Diamant se zmeni hned; kdyz server odmitne, vrati se zpet.
   async function toggleStar(item, btn) {
-    const me = TG.current() || await TG.me();
-    if (!me) {
-      TG.toast('Pro hodnocení se přihlas.', 'error');
-      TG.openAuth('login');
-      return;
-    }
+    const me = await TG.needLogin('Pro hodnocení se přihlas.');
+    if (!me) return;
     if (me.id === item.user_id) {
       TG.toast('Vlastní klávesnici nemůžeš hodnotit.', 'error');
       return;
@@ -225,6 +315,96 @@
     } finally {
       starBusy.delete(item.id);
     }
+  }
+
+  const favBusy = new Set();
+
+  async function toggleFav(item) {
+    const me = await TG.needLogin('Oblíbené si můžeš ukládat po přihlášení.');
+    if (!me || favBusy.has(item.id)) return;
+    favBusy.add(item.id);
+    const before = !!item.favorited;
+    applyFav(item.id, !before);
+    try {
+      const res = await TG.api('/api/keyboards/' + item.id + '/favorite', { method: 'POST' });
+      applyFav(item.id, !!res.favorited);
+      TG.toast(res.favorited ? 'Uloženo do oblíbených.' : 'Odebráno z oblíbených.', 'success');
+    } catch (err) {
+      applyFav(item.id, before);
+      TG.toast(err.message, 'error');
+    } finally {
+      favBusy.delete(item.id);
+    }
+  }
+
+  function applyFav(id, favorited) {
+    const item = state.items.get(id);
+    if (item) item.favorited = favorited;
+    if (detailDialog && detailDialog._item && detailDialog._item.id === id) detailDialog._item.favorited = favorited;
+    document.querySelectorAll('[data-fav-btn="' + id + '"]').forEach(function (btn) {
+      btn.classList.toggle('is-fav', favorited);
+      btn.textContent = favLabel({ favorited: favorited });
+    });
+  }
+
+  function followLabel(following) {
+    return following ? '✓ Sleduješ' : '＋ Sledovat';
+  }
+
+  async function toggleFollow(nickname) {
+    const me = await TG.needLogin('Autory můžeš sledovat po přihlášení.');
+    if (!me) return;
+    if (me.nickname.toLowerCase() === nickname.toLowerCase()) return;
+    const key = nickname.toLowerCase();
+    const before = followState(key);
+    applyFollow(key, !before);
+    try {
+      const res = await TG.api('/api/users/' + encodeURIComponent(nickname) + '/follow', { method: 'POST' });
+      applyFollow(key, !!res.following, res.followers);
+      TG.toast(res.following ? 'Sleduješ @' + nickname + '.' : 'Už nesleduješ @' + nickname + '.', 'success');
+    } catch (err) {
+      applyFollow(key, before);
+      TG.toast(err.message, 'error');
+    }
+  }
+
+  function followState(key) {
+    let value = false;
+    state.items.forEach(function (item) { if (item.nickname.toLowerCase() === key) value = !!item.author_followed; });
+    const btn = document.querySelector('[data-follow-btn="' + key + '"]');
+    if (btn) value = btn.getAttribute('aria-pressed') === 'true';
+    return value;
+  }
+
+  function applyFollow(key, following, followers) {
+    state.items.forEach(function (item) { if (item.nickname.toLowerCase() === key) item.author_followed = following; });
+    document.querySelectorAll('[data-follow-btn="' + key + '"]').forEach(function (btn) {
+      btn.setAttribute('aria-pressed', String(following));
+      btn.classList.toggle('is-fav', following);
+      btn.textContent = followLabel(following);
+    });
+    if (followers !== undefined && userPage) {
+      const el = document.getElementById('user-followers');
+      if (el) el.textContent = followers;
+    }
+  }
+
+  function makeFollowButton(nickname, following) {
+    const btn = button('btn btn-fav' + (following ? ' is-fav' : ''), followLabel(following), function () { toggleFollow(nickname); });
+    btn.dataset.followBtn = nickname.toLowerCase();
+    btn.setAttribute('aria-pressed', String(!!following));
+    return btn;
+  }
+
+  function setTag(key) {
+    if (detailDialog && detailDialog.open) detailDialog.close();
+    state.tag = state.tag === key ? '' : key;
+    state.page = 1;
+    syncControls();
+    syncUrl();
+    loadGallery();
+    const target = document.getElementById('galerie');
+    if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   function applyStar(id, count, starred, pop) {
@@ -285,10 +465,15 @@
     return list;
   }
 
-  function openDetail(item) {
+  let detailList = [];
+
+  function openDetail(item, list) {
     if (!detailDialog || !detailContent) return;
+    detailList = list && list.indexOf(item) >= 0 ? list : [item];
     detailDialog._item = item;
     detailContent.innerHTML = '';
+    if (detailPlayer) detailPlayer.stop();
+    detailPlayer = null;
     stopShowcase();
 
     const accent = item.style && /^#[0-9a-f]{6}$/i.test(item.style.accent_color || '') ? item.style.accent_color : '';
@@ -307,6 +492,8 @@
 
     const body = element('div', 'detail-body');
     body.appendChild(element('h2', '', item.title));
+    if (item.description) body.appendChild(element('p', 'detail-desc', item.description));
+    if ((item.tags || []).length) body.appendChild(makeTags(item));
 
     const meta = element('p', 'meta', 'od ');
     const author = element('a', '', '@' + item.nickname);
@@ -319,6 +506,7 @@
     stars.dataset.starsFor = String(item.id);
     meta.appendChild(stars);
     body.appendChild(meta);
+    body.appendChild(makeCopies(item));
 
     const copy = makeCopyButton(item);
     copy.classList.add('btn-wide');
@@ -326,6 +514,9 @@
 
     const actions = element('div', 'detail-actions');
     actions.appendChild(makeStarButton(item));
+    actions.appendChild(makeFavButton(item));
+    const me = TG.current();
+    if (!me || me.id !== item.user_id) actions.appendChild(makeFollowButton(item.nickname, item.author_followed));
     body.appendChild(actions);
 
     if (item.style) {
@@ -347,11 +538,54 @@
       body.appendChild(img);
     }
 
+    const at = detailList.indexOf(item);
+    if (detailList.length > 1) {
+      const nav = element('div', 'detail-nav');
+      const prev = button('btn btn-small', '‹', function () { stepDetail(-1); });
+      prev.setAttribute('aria-label', 'Předchozí klávesnice');
+      prev.disabled = at <= 0;
+      const next = button('btn btn-small', '›', function () { stepDetail(1); });
+      next.setAttribute('aria-label', 'Další klávesnice');
+      next.disabled = at >= detailList.length - 1;
+      nav.appendChild(prev);
+      nav.appendChild(element('span', 'detail-pos', (at + 1) + ' / ' + detailList.length));
+      nav.appendChild(next);
+      detailContent.appendChild(nav);
+    }
     detailContent.appendChild(media);
     detailContent.appendChild(body);
-    detailDialog.showModal();
+    if (!detailDialog.open) detailDialog.showModal();
     detailDialog.scrollTop = 0;
     if (canvas) detailPlayer = window.TK.play(canvas, item.style);
+  }
+
+  function stepDetail(delta) {
+    const at = detailList.indexOf(detailDialog._item) + delta;
+    if (at < 0 || at >= detailList.length) return;
+    openDetail(detailList[at], detailList);
+  }
+
+  // Sipky na klavesnici a tah prstem do stran listuji detailem.
+  document.addEventListener('keydown', function (event) {
+    if (!detailDialog || !detailDialog.open || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName)) return;
+    if (event.key === 'ArrowLeft') { event.preventDefault(); stepDetail(-1); }
+    if (event.key === 'ArrowRight') { event.preventDefault(); stepDetail(1); }
+  });
+  if (detailContent) {
+    let touch = null;
+    detailContent.addEventListener('touchstart', function (event) {
+      // Na ukazce psani tahem se tahne prstem, tam nelistujeme.
+      if (event.touches.length !== 1 || event.target.closest('canvas, .kb-combo')) { touch = null; return; }
+      touch = { x: event.touches[0].clientX, y: event.touches[0].clientY };
+    }, { passive: true });
+    detailContent.addEventListener('touchend', function (event) {
+      if (!touch) return;
+      const dx = event.changedTouches[0].clientX - touch.x;
+      const dy = event.changedTouches[0].clientY - touch.y;
+      touch = null;
+      if (Math.abs(dx) > 70 && Math.abs(dy) < 45) stepDetail(dx < 0 ? 1 : -1);
+    }, { passive: true });
   }
 
   if (detailDialog) detailDialog.addEventListener('close', function () {
@@ -403,13 +637,13 @@
   function makeTile(item, offset) {
     state.items.set(item.id, item);
     const figure = element('figure', 'tile');
-    const open = button('tile-open', '', function () { openDetail(item); });
+    const open = button('tile-open', '', function () { openDetail(item, tiles.map(function (t) { return t.item; })); });
     open.setAttribute('aria-label', item.title + ', otevřít detail');
     const canvas = element('canvas', 'kb-canvas');
     open.appendChild(canvas);
     const caption = element('figcaption', 'tile-caption');
     caption.appendChild(element('span', 'tile-title', item.title));
-    caption.appendChild(button('tile-copy', 'Kopírovat', function () { TG.copyCode(item.code); }));
+    caption.appendChild(button('tile-copy', 'Kopírovat', function () { TG.copyCode(item); }));
     figure.appendChild(open);
     figure.appendChild(caption);
     return { item: item, figure: figure, canvas: canvas, offset: offset, visible: !watcher, player: null };
@@ -549,6 +783,21 @@
       document.getElementById('user-avatar').textContent = data.nickname.slice(0, 1).toUpperCase();
       TG.setDiamonds(document.getElementById('user-diamonds'), data.totalStars);
       document.getElementById('user-count').textContent = data.keyboardCount;
+      document.getElementById('user-followers').textContent = data.followers;
+      const follow = document.getElementById('follow-btn');
+      if (follow) {
+        follow.hidden = data.isSelf;
+        if (!data.isSelf) {
+          follow.dataset.followBtn = data.nickname.toLowerCase();
+          follow.setAttribute('aria-pressed', String(data.following));
+          follow.classList.toggle('is-fav', data.following);
+          follow.textContent = followLabel(data.following);
+          if (!follow._wired) {
+            follow._wired = true;
+            follow.addEventListener('click', function () { toggleFollow(data.nickname); });
+          }
+        }
+      }
       document.title = '@' + data.nickname + ' – Galerie Tomovnice';
     } catch (err) {
       title.textContent = err.message;
@@ -600,16 +849,25 @@
     if (!emptyBox) return;
     const title = document.getElementById('empty-title');
     const add = document.getElementById('empty-add');
+    const reset = document.getElementById('empty-reset');
     const me = TG.current();
     const own = userPage
       ? !!(me && me.nickname.toLowerCase() === state.autor.toLowerCase())
-      : state.mine;
-    if (own) {
+      : state.scope === 'mine';
+    if (add) add.hidden = true;
+    if (reset) reset.hidden = true;
+    if (state.q || FILTERS.some(function (key) { return state[key] !== ''; })) {
+      title.textContent = 'Nic takového jsme nenašli.';
+      if (reset) reset.hidden = false;
+    } else if (state.scope === 'fav') {
+      title.textContent = 'Zatím nemáš nic v oblíbených. U klávesnice klepni na „♡ Uložit“.';
+    } else if (state.scope === 'follow') {
+      title.textContent = 'Zatím nikoho nesleduješ nebo sledovaní autoři nic nepřidali. Klepni na „＋ Sledovat“ u autora.';
+    } else if (own) {
       title.textContent = 'Zatím jsi nepřidal žádnou klávesnici.';
       if (add) { add.textContent = 'Přidej první klávesnici'; add.hidden = false; }
     } else if (userPage) {
       title.textContent = 'Tenhle uživatel zatím nic nepřidal.';
-      if (add) add.hidden = true;
     } else {
       title.textContent = 'Zatím tu nejsou žádné klávesnice.';
       if (add) { add.textContent = 'Přidat klávesnici'; add.hidden = false; }
@@ -624,8 +882,10 @@
 
     showSkeletons();
     if (emptyBox) emptyBox.hidden = true;
-    syncMineButton();
-    if (state.mine) query.set('mine', '1');
+    syncScope();
+    if (state.scope) query.set('scope', state.scope);
+    if (state.q) query.set('q', state.q);
+    FILTERS.forEach(function (key) { if (state[key] !== '') query.set(key, state[key]); });
 
     try {
       const data = await TG.api('/api/keyboards?' + query.toString());
@@ -667,15 +927,61 @@
     });
   }
 
-  if (mineBtn) {
-    mineBtn.addEventListener('click', function () {
-      state.mine = !state.mine;
-      state.page = 1;
-      syncMineButton();
-      syncUrl();
-      loadGallery();
+  function reload() {
+    state.page = 1;
+    syncControls();
+    syncUrl();
+    loadGallery();
+  }
+
+  if (scopeBox) {
+    scopeBox.addEventListener('click', function (event) {
+      const btn = event.target.closest('button[data-scope]');
+      if (!btn) return;
+      state.scope = state.scope === btn.dataset.scope ? '' : btn.dataset.scope;
+      reload();
     });
   }
+
+  if (searchInput) {
+    let searchTimer = 0;
+    searchInput.addEventListener('input', function () {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(function () {
+        const value = searchInput.value.trim().slice(0, 40);
+        if (value === state.q) return;
+        state.q = value;
+        reload();
+      }, 300);
+    });
+  }
+
+  if (filtersToggle) filtersToggle.addEventListener('click', function () { setPanel(filtersPanel.hidden); });
+
+  FILTERS.forEach(function (key) {
+    const select = document.getElementById('f-' + key);
+    if (select) select.addEventListener('change', function () { state[key] = select.value; reload(); });
+  });
+
+  const tagBox = document.getElementById('f-tags');
+  if (tagBox) {
+    Object.keys(TG.TAGS).forEach(function (key) {
+      const chip = button('tag-chip', TG.TAGS[key], function () { state.tag = state.tag === key ? '' : key; reload(); });
+      chip.dataset.tag = key;
+      chip.setAttribute('aria-pressed', 'false');
+      tagBox.appendChild(chip);
+    });
+  }
+
+  function resetFilters() {
+    state.q = '';
+    FILTERS.forEach(function (key) { state[key] = ''; });
+    if (searchInput) searchInput.value = '';
+    reload();
+  }
+  if (filtersReset) filtersReset.addEventListener('click', resetFilters);
+  const emptyReset = document.getElementById('empty-reset');
+  if (emptyReset) emptyReset.addEventListener('click', resetFilters);
 
   document.addEventListener('tg:auth', function () {
     loadFeatured();
@@ -686,6 +992,8 @@
   // Nejdriv zjistime, kdo je prihlaseny (kvuli "Moje" a prazdnemu stavu), pak nacteme galerii.
   showSkeletons();
   TG.me().then(function () {
+    syncScope();
+    syncControls();
     loadFeatured();
     loadGallery();
   });

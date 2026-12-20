@@ -7,7 +7,7 @@
 <meta name="description" content="Galerie vlastních vzhledů klávesnice Tomovnice. Offline klávesnice pro Android bez reklam a telemetrie. Vlož kód, stáhni si cizí vzhled.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231B1B1F'/%3E%3Cpath d='M18 4 9 18h6l-2 10 10-15h-6z' fill='%230080FF'/%3E%3C/svg%3E">
 <meta name="theme-color" content="#451515">
-<link rel="stylesheet" href="/css/style.css?v=14">
+<link rel="stylesheet" href="/css/style.css?v=16">
 </head>
 <body>
 <header id="site-header"></header>
@@ -26,17 +26,47 @@
 
   <section id="galerie">
     <h2 class="section-title">Všechny klávesnice</h2>
-    <div class="pills" id="sort" role="group" aria-label="Řazení">
-      <button type="button" class="pill" data-sort="new">Nejnovější</button>
-      <button type="button" class="pill" data-sort="az">Podle abecedy</button>
-      <button type="button" class="pill" data-sort="stars">Nejvíc diamantů</button>
-      <button type="button" class="pill" id="filter-mine" aria-pressed="false" hidden>Moje</button>
+    <div class="filter-bar" id="filter-bar">
+      <div class="filter-row">
+        <input type="search" id="search" class="search" placeholder="Hledat název nebo autora…" maxlength="40" autocomplete="off" aria-label="Hledat podle názvu nebo autora">
+        <button type="button" class="btn btn-small" id="filters-toggle" aria-expanded="false" aria-controls="filters-panel">Filtry <span id="filter-badge" class="badge" hidden></span></button>
+      </div>
+      <div class="pills pills-scroll" id="sort" role="group" aria-label="Řazení">
+        <button type="button" class="pill" data-sort="new">Nejnovější</button>
+        <button type="button" class="pill" data-sort="az">Podle abecedy</button>
+        <button type="button" class="pill" data-sort="stars">Nejvíc diamantů</button>
+        <button type="button" class="pill" data-sort="copies">Nejvíc kopírované</button>
+      </div>
+      <div class="pills pills-scroll" id="scope" role="group" aria-label="Zobrazit" hidden>
+        <button type="button" class="pill" data-scope="mine" aria-pressed="false">Moje</button>
+        <button type="button" class="pill" data-scope="fav" aria-pressed="false">Oblíbené</button>
+        <button type="button" class="pill" data-scope="follow" aria-pressed="false">Sledovaní autoři</button>
+      </div>
+    </div>
+    <div id="filters-panel" class="filters-panel" hidden>
+      <div class="filters-grid">
+        <label>Vzhled
+          <select id="f-tone"><option value="">Vše</option><option value="dark">Tmavé</option><option value="light">Světlé</option></select>
+        </label>
+        <label>Rozložení
+          <select id="f-layout"><option value="">Vše</option><option value="qwertz">QWERTZ</option><option value="qwerty">QWERTY</option></select>
+        </label>
+        <label>Řada číslic
+          <select id="f-numrow"><option value="">Vše</option><option value="1">S řadou číslic</option><option value="0">Bez řady číslic</option></select>
+        </label>
+        <label>Efekt po klepnutí
+          <select id="f-tap"><option value="">Vše</option><option value="neon">Neon</option><option value="glitch">Glitch</option><option value="paint">Barvy</option><option value="ghost">Duch</option><option value="orbit">Obvod</option><option value="pop">Výbuch</option><option value="cut">Řez</option><option value="plasma">Plazma</option><option value="none">Bez efektu</option></select>
+        </label>
+      </div>
+      <span class="label-inline">Štítky</span>
+      <div id="f-tags" class="tag-picker"></div>
+      <button type="button" class="btn btn-small" id="filters-reset">Zrušit filtry</button>
     </div>
     <p id="gallery-count" class="form-note"></p>
     <div id="gallery-grid" class="grid" aria-live="polite"></div>
     <div id="empty-state" class="empty" hidden>
       <strong id="empty-title">Zatím tu nejsou žádné klávesnice.</strong>
-      <div><a class="btn btn-primary" id="empty-add" href="/pridat">Přidat klávesnici</a></div>
+      <div><a class="btn btn-primary" id="empty-add" href="/pridat">Přidat klávesnici</a> <button type="button" class="btn" id="empty-reset" hidden>Zrušit filtry</button></div>
     </div>
     <nav id="pagination" class="pagination" aria-label="Stránkování"></nav>
   </section>
@@ -70,7 +100,7 @@
 <script src="/js/kb-swipe.js?v=13" defer></script>
 <script src="/js/kb-fx.js?v=13" defer></script>
 <script src="/js/kb-mini.js?v=13" defer></script>
-<script src="/js/common.js?v=14" defer></script>
-<script src="/js/gallery.js?v=15" defer></script>
+<script src="/js/common.js?v=15" defer></script>
+<script src="/js/gallery.js?v=16" defer></script>
 </body>
 </html>

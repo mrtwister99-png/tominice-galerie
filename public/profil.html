@@ -7,7 +7,7 @@
 <meta name="robots" content="noindex">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231B1B1F'/%3E%3Cpath d='M18 4 9 18h6l-2 10 10-15h-6z' fill='%230080FF'/%3E%3C/svg%3E">
 <meta name="theme-color" content="#451515">
-<link rel="stylesheet" href="/css/style.css?v=14">
+<link rel="stylesheet" href="/css/style.css?v=16">
 </head>
 <body>
 <header id="site-header"></header>
@@ -36,6 +36,11 @@
           <div class="stat-value accent" id="keyboard-count">0</div>
           <p class="stat-text">Vzhledů, které jsi publikoval.</p>
         </div>
+        <div class="stat">
+          <div class="stat-label">Sledující</div>
+          <div class="stat-value" id="followers-count">0</div>
+          <p class="stat-text">Lidé, kteří chtějí vidět, co přidáš.</p>
+        </div>
       </div>
 
       <div class="profile-actions">
@@ -48,7 +53,7 @@
     <section>
       <div class="section-head">
         <h2>Moje klávesnice</h2>
-        <p>Kopíruj kód nebo mazej. Diamanty se počítají do celkového skóre.</p>
+        <p>Kopíruj kód, uprav popis a štítky nebo klávesnici smaž. Diamanty se počítají do celkového skóre.</p>
       </div>
       <div id="my-keyboards" class="manage-grid"></div>
       <div id="no-keyboards" class="empty" hidden>
@@ -57,8 +62,66 @@
         <div><a class="btn btn-primary" href="/pridat">Přidej první klávesnici</a></div>
       </div>
     </section>
+
+    <section>
+      <div class="section-head">
+        <h2>Oblíbené</h2>
+        <p>Klávesnice, které sis uložil na později. Vidíš je jen ty.</p>
+      </div>
+      <div id="fav-keyboards" class="manage-grid"></div>
+      <div id="no-favs" class="empty" hidden>
+        <strong>Zatím nic v oblíbených.</strong>
+        V galerii klepni u klávesnice na „♡ Uložit“.
+        <div><a class="btn btn-primary" href="/">Projít galerii</a></div>
+      </div>
+    </section>
+
+    <section>
+      <div class="section-head">
+        <h2>Sleduji</h2>
+        <p>Autoři, jejichž nové klávesnice najdeš v galerii pod „Sledovaní autoři“.</p>
+      </div>
+      <ul id="following-list" class="follow-list"></ul>
+      <div id="no-following" class="empty" hidden>
+        <strong>Zatím nikoho nesleduješ.</strong>
+        Na stránce autora klepni na „＋ Sledovat“.
+      </div>
+    </section>
   </div>
 </main>
+
+<dialog id="edit-dialog" class="modal" aria-labelledby="edit-title">
+  <div class="modal-card">
+    <button type="button" class="modal-close" data-close aria-label="Zavřít">×</button>
+    <h2 id="edit-title">Upravit klávesnici</h2>
+    <form id="form-edit" class="form" novalidate>
+      <div class="field">
+        <label for="edit-name">Název</label>
+        <input type="text" id="edit-name" name="title" maxlength="40" autocomplete="off" required>
+      </div>
+      <div class="field">
+        <label for="edit-desc">Popis</label>
+        <textarea id="edit-desc" name="description" class="short" maxlength="300" spellcheck="true"></textarea>
+        <div class="code-meta"><span>Nejvýš 300 znaků</span><span id="edit-desc-count">0 / 300</span></div>
+      </div>
+      <div class="field">
+        <span class="label-inline" id="edit-tags-label">Štítky (nejvýš 3)</span>
+        <div id="edit-tags" role="group" aria-labelledby="edit-tags-label"></div>
+      </div>
+      <div class="field">
+        <label for="edit-image">Obrázek klávesnice</label>
+        <div id="edit-image-current" class="file-preview" hidden>
+          <img id="edit-image-img" alt="Současný obrázek">
+        </div>
+        <label class="check" id="edit-remove-wrap" hidden><input type="checkbox" id="edit-remove"> Odstranit obrázek</label>
+        <input type="file" id="edit-image" name="image" accept="image/png,image/jpeg">
+        <p class="hint">JPG nebo PNG, max 2 MB. Nový obrázek nahradí starý. Kód klávesnice se upravit nedá – přidej novou klávesnici.</p>
+      </div>
+      <p class="form-error" role="alert"></p>
+      <button class="btn btn-primary" type="submit">Uložit změny</button>
+    </form>
+  </div>
+</dialog>
 
 <dialog id="password-dialog" class="modal" aria-labelledby="password-title">
   <div class="modal-card">
@@ -94,7 +157,7 @@
 <script src="/js/kb-swipe.js?v=13" defer></script>
 <script src="/js/kb-fx.js?v=13" defer></script>
 <script src="/js/kb-mini.js?v=13" defer></script>
-<script src="/js/common.js?v=14" defer></script>
-<script src="/js/profil.js?v=14" defer></script>
+<script src="/js/common.js?v=15" defer></script>
+<script src="/js/profil.js?v=15" defer></script>
 </body>
 </html>

@@ -25,6 +25,10 @@
   const previewImg = document.getElementById('file-preview-img');
 
   let imageUrl = null;
+  const descInput = document.getElementById('kb-desc');
+  const descCount = document.getElementById('desc-count');
+  const tagPicker = TG.tagPicker(document.getElementById('kb-tags'), []);
+  descInput.addEventListener('input', function () { descCount.textContent = descInput.value.length + ' / 300'; });
 
   function validate() {
     const title = titleInput.value.trim();
@@ -156,6 +160,8 @@
       const body = new FormData();
       body.append('title', data.title);
       body.append('code', data.code);
+      body.append('description', descInput.value.trim());
+      body.append('tags', tagPicker.get().join(','));
       const file = fileInput.files && fileInput.files[0];
       if (file) body.append('image', file);
 

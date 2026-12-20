@@ -39,8 +39,13 @@ db.function('sort_key', { deterministic: true }, function (text) {
 const SORTS = {
   new: 'k.created_at DESC, k.id DESC',
   az: 'sort_key(k.title), k.created_at DESC',
-  stars: 'k.star_count DESC, k.created_at DESC'
+  stars: 'k.star_count DESC, k.created_at DESC',
+  copies: 'k.copy_count DESC, k.created_at DESC'
 };
+
+// Stitky, ktere si autor vybira (musi odpovidat TG.TAGS v public/js/common.js).
+const TAGS = ['minimal', 'colorful', 'retro', 'neon', 'pastel', 'mono', 'cute', 'game', 'elegant', 'pixel'];
+const TAP_EFFECTS = ['neon', 'glitch', 'paint', 'ghost', 'orbit', 'pop', 'cut', 'plasma', 'none'];
 
 /** Obali funkci transakci: chyba vsechny zmeny vrati. */
 function transaction(fn) {
@@ -97,6 +102,20 @@ db.exec(`
   );
   CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at);
 
+  CREATE TABLE IF NOT EXISTS favorites (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    keyboard_id INTEGER NOT NULL REFERENCES keyboards(id) ON DELETE CASCADE,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, keyboard_id)
+  );
+  CREATE TABLE IF NOT EXISTS follows (
+    follower_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    followed_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (follower_id, followed_id)
+  );
+  CREATE INDEX IF NOT EXISTS idx_follows_followed ON follows(followed_id);
+
   CREATE TABLE IF NOT EXISTS reg_attempts (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     ip_hash TEXT,
@@ -113,6 +132,46 @@ db.exec(`
 const columns = db.prepare('PRAGMA table_info(keyboards)').all().map(function (c) { return c.name; });
 if (!columns.includes('style_json')) db.exec('ALTER TABLE keyboards ADD COLUMN style_json TEXT');
 if (!columns.includes('featured_rank')) db.exec('ALTER TABLE keyboards ADD COLUMN featured_rank INTEGER');
+// Popis, stitky, pocet zkopirovani a vlastnosti vzhledu pro filtry.
+[
+  ['description', 'TEXT'], ['tags', "TEXT NOT NULL DEFAULT ''"], ['copy_count', 'INTEGER NOT NULL DEFAULT 0'],
+  ['tone', 'TEXT'], ['layout', 'TEXT'], ['num_row', 'INTEGER'], ['tap_effect', 'TEXT']
+].forEach(function (col) {
+  if (!columns.includes(col[0])) db.exec('ALTER TABLE keyboards ADD COLUMN ' + col[0] + ' ' + col[1]);
+});
+
+/** Svetly nebo tmavy vzhled, rozlozeni, rada cislic a efekt z kodu; podle toho jde filtrovat. */
+function styleTraits(style) {
+  const s = style || {};
+  let dark = true;
+  if (s.theme === 'light') dark = false;
+  else if (s.theme !== 'dark' && s.theme !== 'oled_black') {
+    const m = /^#([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(s.custom_background || '#111113');
+    if (m) {
+      const body = m[2] ? s.custom_background.slice(3) : m[1];
+      const n = parseInt(body, 16);
+      const lum = (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+      dark = lum < 0.5;
+    }
+  }
+  return {
+    tone: dark ? 'dark' : 'light',
+    layout: String(s.layout || 'qwertz').toLowerCase(),
+    num_row: s.show_number_row === false ? 0 : 1,
+    tap_effect: s.key_glow === false ? 'none' : String(s.tap_effect || 'neon')
+  };
+}
+
+function backfillTraits() {
+  const rows = db.prepare('SELECT id, style_json FROM keyboards WHERE tone IS NULL AND style_json IS NOT NULL').all();
+  const upd = db.prepare('UPDATE keyboards SET tone = ?, layout = ?, num_row = ?, tap_effect = ? WHERE id = ?');
+  rows.forEach(function (row) {
+    let t;
+    try { t = styleTraits(JSON.parse(row.style_json)); } catch (err) { return; }
+    upd.run(t.tone, t.layout, t.num_row, t.tap_effect, row.id);
+  });
+}
+backfillTraits();
 
 /* ---------------------------------------------------------------- helpers */
 
@@ -569,44 +628,78 @@ app.post('/api/change-password', requireUser, async function (req, res, next) {
 
 /* -------------------------------------------------------------- keyboards */
 
+function parseTags(value) {
+  const list = (Array.isArray(value) ? value : String(value || '').split(','))
+    .map(function (t) { return String(t).trim().toLowerCase(); })
+    .filter(function (t, i, all) { return TAGS.includes(t) && all.indexOf(t) === i; });
+  return list.slice(0, 3);
+}
+const storeTags = function (list) { return list.length ? ',' + list.join(',') + ',' : ''; };
+
 function mapKeyboard(row) {
   return {
     id: row.id,
     title: row.title,
+    description: row.description || '',
+    tags: String(row.tags || '').split(',').filter(Boolean),
     code: row.code,
     image_path: row.image_path,
     created_at: row.created_at,
     star_count: row.star_count,
+    copy_count: row.copy_count || 0,
     user_id: row.user_id,
     nickname: row.nickname,
     starred: !!row.starred,
+    favorited: !!row.favorited,
+    author_followed: !!row.author_followed,
     style: row.style_json ? JSON.parse(row.style_json) : null,
     official: row.featured_rank !== null && row.featured_rank !== undefined
   };
 }
 
+// Sloupce navic: priznaky "dal jsem diamant", "mam v oblibenych", "sleduji autora".
+const FLAG_COLUMNS =
+  'EXISTS(SELECT 1 FROM stars s WHERE s.keyboard_id = k.id AND s.user_id = ?) AS starred, ' +
+  'EXISTS(SELECT 1 FROM favorites f WHERE f.keyboard_id = k.id AND f.user_id = ?) AS favorited, ' +
+  'EXISTS(SELECT 1 FROM follows w WHERE w.followed_id = k.user_id AND w.follower_id = ?) AS author_followed';
+
+function searchPattern(text) {
+  const plain = String(text).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[\\%_]/g, '\\$&');
+  return '%' + plain + '%';
+}
+
 function listKeyboards(req, options) {
-  const userId = req.user ? req.user.id : -1;
-  const params = [userId];
-  let where = '';
+  const me = req.user ? req.user.id : -1;
+  const parts = [];
+  const params = [];
 
-  if (options.mine && req.user) {
-    where = 'WHERE k.user_id = ?';
-    params.push(req.user.id);
-  } else if (options.autor) {
-    where = 'WHERE lower(u.nickname) = lower(?)';
-    params.push(options.autor);
+  if (options.scope === 'mine') {
+    parts.push('k.user_id = ?'); params.push(me);
+  } else if (options.scope === 'fav') {
+    parts.push('EXISTS(SELECT 1 FROM favorites f2 WHERE f2.keyboard_id = k.id AND f2.user_id = ?)'); params.push(me);
+  } else if (options.scope === 'follow') {
+    parts.push('k.user_id IN (SELECT followed_id FROM follows WHERE follower_id = ?)'); params.push(me);
   }
+  if (options.autor) { parts.push('lower(u.nickname) = lower(?)'); params.push(options.autor); }
+  if (options.q) {
+    const pattern = searchPattern(options.q);
+    parts.push("(sort_key(k.title) LIKE ? ESCAPE '\\' OR sort_key(u.nickname) LIKE ? ESCAPE '\\')");
+    params.push(pattern, pattern);
+  }
+  if (options.tone) { parts.push('k.tone = ?'); params.push(options.tone); }
+  if (options.layout) { parts.push('k.layout = ?'); params.push(options.layout); }
+  if (options.numrow !== null) { parts.push('k.num_row = ?'); params.push(options.numrow); }
+  if (options.tap) { parts.push('k.tap_effect = ?'); params.push(options.tap); }
+  if (options.tag) { parts.push("k.tags LIKE ? ESCAPE '\\'"); params.push('%,' + options.tag + ',%'); }
 
+  const where = parts.length ? 'WHERE ' + parts.join(' AND ') : '';
   const countSql = 'SELECT COUNT(*) AS c FROM keyboards k JOIN users u ON u.id = k.user_id ' + where;
-  const total = db.prepare(countSql).get.apply(db.prepare(countSql), params.slice(1)).c;
+  const total = db.prepare(countSql).get(...params).c;
 
   const order = SORTS[options.sort] || SORTS.new;
-  const sql = 'SELECT k.*, u.nickname, ' +
-    'EXISTS(SELECT 1 FROM stars s WHERE s.keyboard_id = k.id AND s.user_id = ?) AS starred ' +
-    'FROM keyboards k JOIN users u ON u.id = k.user_id ' + where + ' ORDER BY ' + order + ' LIMIT ? OFFSET ?';
-
-  const rows = db.prepare(sql).all.apply(db.prepare(sql), params.concat([options.limit, options.offset]));
+  const sql = 'SELECT k.*, u.nickname, ' + FLAG_COLUMNS + ' FROM keyboards k JOIN users u ON u.id = k.user_id ' +
+    where + ' ORDER BY ' + order + ' LIMIT ? OFFSET ?';
+  const rows = db.prepare(sql).all(me, me, me, ...params, options.limit, options.offset);
   return { total: Number(total), rows: rows };
 }
 
@@ -614,9 +707,9 @@ function listKeyboards(req, options) {
 app.get('/api/keyboards/random', function (req, res) {
   const userId = req.user ? req.user.id : -1;
   const rows = db.prepare(
-    'SELECT k.*, u.nickname, EXISTS(SELECT 1 FROM stars s WHERE s.keyboard_id = k.id AND s.user_id = ?) AS starred ' +
+    'SELECT k.*, u.nickname, ' + FLAG_COLUMNS + ' ' +
     'FROM keyboards k JOIN users u ON u.id = k.user_id WHERE k.style_json IS NOT NULL ORDER BY RANDOM() LIMIT 60'
-  ).all(userId);
+  ).all(userId, userId, userId);
   res.set('Cache-Control', 'no-store');
   res.json({ items: rows.map(mapKeyboard) });
 });
@@ -628,16 +721,48 @@ app.get('/api/users/:nickname', function (req, res) {
   if (!user) return fail(res, 404, 'Takový uživatel tu není.');
   const sum = db.prepare('SELECT COUNT(*) AS c, COALESCE(SUM(star_count), 0) AS total FROM keyboards WHERE user_id = ?')
     .get(user.id);
-  res.json({ nickname: user.nickname, keyboardCount: Number(sum.c), totalStars: Number(sum.total) });
+  const followers = db.prepare('SELECT COUNT(*) AS c FROM follows WHERE followed_id = ?').get(user.id).c;
+  const following = req.user
+    ? !!db.prepare('SELECT 1 FROM follows WHERE follower_id = ? AND followed_id = ?').get(req.user.id, user.id)
+    : false;
+  res.set('Cache-Control', 'no-store');
+  res.json({
+    nickname: user.nickname, keyboardCount: Number(sum.c), totalStars: Number(sum.total),
+    followers: Number(followers), following: following, isSelf: !!(req.user && req.user.id === user.id)
+  });
+});
+
+app.post('/api/users/:nickname/follow', requireUser, function (req, res) {
+  const user = db.prepare('SELECT id, nickname FROM users WHERE lower(nickname) = lower(?)')
+    .get(cleanText(req.params.nickname, 20));
+  if (!user) return fail(res, 404, 'Takový uživatel tu není.');
+  if (user.id === req.user.id) return fail(res, 400, 'Sám sebe sledovat nemůžeš.');
+  if (tooMany('follow|' + req.user.id, 60, HOUR)) return fail(res, 429, TOO_MANY);
+  const existing = db.prepare('SELECT 1 FROM follows WHERE follower_id = ? AND followed_id = ?').get(req.user.id, user.id);
+  if (existing) {
+    db.prepare('DELETE FROM follows WHERE follower_id = ? AND followed_id = ?').run(req.user.id, user.id);
+  } else {
+    db.prepare('INSERT INTO follows (follower_id, followed_id, created_at) VALUES (?, ?, ?)').run(req.user.id, user.id, Date.now());
+  }
+  const followers = db.prepare('SELECT COUNT(*) AS c FROM follows WHERE followed_id = ?').get(user.id).c;
+  res.json({ following: !existing, followers: Number(followers) });
 });
 
 app.get('/api/keyboards', function (req, res) {
   const page = Math.max(1, parseInt(req.query.page, 10) || 1);
   const sort = Object.prototype.hasOwnProperty.call(SORTS, req.query.sort) ? req.query.sort : 'new';
   const autor = cleanText(req.query.autor, 20);
+  const scope = ['mine', 'fav', 'follow'].includes(req.query.scope) ? req.query.scope : '';
+  const pick = function (value, allowed) { return allowed.includes(value) ? value : ''; };
   const data = listKeyboards(req, {
     autor: autor,
-    mine: req.query.mine === '1',
+    scope: scope,
+    q: cleanText(req.query.q, 40),
+    tone: pick(req.query.tone, ['dark', 'light']),
+    layout: pick(req.query.layout, ['qwertz', 'qwerty']),
+    numrow: req.query.numrow === '1' ? 1 : req.query.numrow === '0' ? 0 : null,
+    tap: pick(req.query.tap, TAP_EFFECTS),
+    tag: pick(req.query.tag, TAGS),
     sort: sort,
     limit: PAGE_SIZE,
     offset: (page - 1) * PAGE_SIZE
@@ -669,6 +794,8 @@ app.post('/api/keyboards', requireUser, function (req, res, next) {
   const body = req.body || {};
   const title = cleanText(body.title, 120);
   const code = extractToken(body.code);
+  const description = cleanText(body.description, 300);
+  const tags = parseTags(body.tags);
 
   if (title.length < 1 || title.length > 40) return reject(400, 'Název klávesnice musí mít 1-40 znaků.');
   const style = code && code.length <= 10000 ? decodeStyle(code) : null;
@@ -693,11 +820,70 @@ app.post('/api/keyboards', requireUser, function (req, res, next) {
     imagePath = '/uploads/' + name;
   }
 
+  const t = styleTraits(style);
   const info = db.prepare(
-    'INSERT INTO keyboards (user_id, title, code, image_path, created_at, star_count, style_json) VALUES (?, ?, ?, ?, ?, 0, ?)'
-  ).run(req.user.id, title, code, imagePath, Date.now(), JSON.stringify(style));
+    'INSERT INTO keyboards (user_id, title, code, image_path, created_at, star_count, style_json, description, tags, tone, layout, num_row, tap_effect) ' +
+    'VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)'
+  ).run(req.user.id, title, code, imagePath, Date.now(), JSON.stringify(style), description, storeTags(tags),
+    t.tone, t.layout, t.num_row, t.tap_effect);
 
   res.status(201).json({ id: info.lastInsertRowid, message: 'Klávesnice přidána!' });
+});
+
+// Uprava vlastni klavesnice: nazev, popis, stitky a obrazek (kod zustava, ten se meni novou klavesnici).
+app.put('/api/keyboards/:id', requireUser, function (req, res, next) {
+  upload.single('image')(req, res, function (err) {
+    if (err) {
+      if (err.code === 'LIMIT_FILE_SIZE') return fail(res, 400, 'Obrázek je větší než 2 MB.');
+      return fail(res, 400, err.message || 'Obrázek se nepodařilo nahrát.');
+    }
+    next();
+  });
+}, function (req, res) {
+  let imageFile = req.file ? req.file.path : null;
+  const reject = function (status, message) {
+    if (imageFile) fs.unlink(imageFile, function () {});
+    return fail(res, status, message);
+  };
+
+  const id = Number(req.params.id);
+  const row = db.prepare('SELECT id, user_id, image_path FROM keyboards WHERE id = ?').get(id);
+  if (!row) return reject(404, 'Klávesnice neexistuje.');
+  if (row.user_id !== req.user.id) return reject(403, 'Tuto klávesnici nemůžeš upravit.');
+
+  const body = req.body || {};
+  const title = cleanText(body.title, 120);
+  if (title.length < 1 || title.length > 40) return reject(400, 'Název klávesnice musí mít 1-40 znaků.');
+  const description = cleanText(body.description, 300);
+  const tags = parseTags(body.tags);
+
+  let imagePath = row.image_path;
+  let oldImage = null;
+  if (body.removeImage === '1' && !req.file) {
+    oldImage = row.image_path;
+    imagePath = null;
+  }
+  if (req.file) {
+    const ext = imageExt(imageFile);
+    if (!ext) return reject(400, 'Obrázek musí být platné JPG nebo PNG.');
+    if (!row.image_path) {
+      const images = db.prepare('SELECT COUNT(*) AS c FROM keyboards WHERE user_id = ? AND image_path IS NOT NULL')
+        .get(req.user.id).c;
+      if (images >= MAX_IMAGES_PER_USER) return reject(429, 'Máš nahraných moc obrázků, některý nejdřív smaž.');
+    }
+    if (uploadsSize() > MAX_UPLOAD_TOTAL) return reject(507, 'Na serveru už není místo na obrázky.');
+    const name = path.basename(imageFile, path.extname(imageFile)) + ext;
+    const target = path.join(UPLOAD_DIR, name);
+    fs.renameSync(imageFile, target);
+    imageFile = null;
+    oldImage = row.image_path;
+    imagePath = '/uploads/' + name;
+  }
+
+  db.prepare('UPDATE keyboards SET title = ?, description = ?, tags = ?, image_path = ? WHERE id = ?')
+    .run(title, description, storeTags(tags), imagePath, id);
+  if (oldImage && oldImage !== imagePath) removeUpload(oldImage);
+  res.json({ ok: true, title: title, description: description, tags: tags, image_path: imagePath });
 });
 
 app.delete('/api/keyboards/:id', requireUser, function (req, res) {
@@ -709,6 +895,31 @@ app.delete('/api/keyboards/:id', requireUser, function (req, res) {
   db.prepare('DELETE FROM keyboards WHERE id = ?').run(id);
   removeUpload(row.image_path);
   res.json({ ok: true });
+});
+
+app.post('/api/keyboards/:id/favorite', requireUser, function (req, res) {
+  const id = Number(req.params.id);
+  if (!db.prepare('SELECT 1 FROM keyboards WHERE id = ?').get(id)) return fail(res, 404, 'Klávesnice neexistuje.');
+  if (tooMany('fav|' + req.user.id, 120, HOUR)) return fail(res, 429, TOO_MANY);
+  const existing = db.prepare('SELECT 1 FROM favorites WHERE user_id = ? AND keyboard_id = ?').get(req.user.id, id);
+  if (existing) {
+    db.prepare('DELETE FROM favorites WHERE user_id = ? AND keyboard_id = ?').run(req.user.id, id);
+  } else {
+    db.prepare('INSERT INTO favorites (user_id, keyboard_id, created_at) VALUES (?, ?, ?)').run(req.user.id, id, Date.now());
+  }
+  res.json({ favorited: !existing });
+});
+
+// Pocet zkopirovani: bez prihlaseni, ale z jedne adresy se kazda klavesnice pocita nejvys 2x za hodinu.
+app.post('/api/keyboards/:id/copied', function (req, res) {
+  const id = Number(req.params.id);
+  const row = db.prepare('SELECT copy_count FROM keyboards WHERE id = ?').get(id);
+  if (!row) return fail(res, 404, 'Klávesnice neexistuje.');
+  if (tooMany('copy|' + clientIp(req) + '|' + id, 2, HOUR) || tooMany('copy-all|' + clientIp(req), 100, HOUR)) {
+    return res.json({ copy_count: row.copy_count });
+  }
+  db.prepare('UPDATE keyboards SET copy_count = copy_count + 1 WHERE id = ?').run(id);
+  res.json({ copy_count: row.copy_count + 1 });
 });
 
 app.post('/api/keyboards/:id/star', requireUser, function (req, res) {
@@ -760,15 +971,31 @@ app.get('/api/profile', requireUser, function (req, res) {
   const totalStars = db.prepare('SELECT COALESCE(SUM(star_count), 0) AS total FROM keyboards WHERE user_id = ?')
     .get(req.user.id).total;
 
+  const me = req.user.id;
   const keyboards = db.prepare(
-    'SELECT k.*, u.nickname, 0 AS starred FROM keyboards k JOIN users u ON u.id = k.user_id ' +
+    'SELECT k.*, u.nickname, 0 AS starred, 0 AS favorited, 0 AS author_followed FROM keyboards k JOIN users u ON u.id = k.user_id ' +
     'WHERE k.user_id = ? ORDER BY k.created_at DESC'
-  ).all(req.user.id);
+  ).all(me);
+
+  const favorites = db.prepare(
+    'SELECT k.*, u.nickname, ' + FLAG_COLUMNS + ' FROM favorites fv JOIN keyboards k ON k.id = fv.keyboard_id ' +
+    'JOIN users u ON u.id = k.user_id WHERE fv.user_id = ? ORDER BY fv.created_at DESC LIMIT 200'
+  ).all(me, me, me, me);
+
+  const following = db.prepare(
+    'SELECT u.nickname, (SELECT COUNT(*) FROM keyboards WHERE user_id = u.id) AS keyboard_count ' +
+    'FROM follows f JOIN users u ON u.id = f.followed_id WHERE f.follower_id = ? ORDER BY f.created_at DESC LIMIT 200'
+  ).all(me).map(function (r) { return { nickname: r.nickname, keyboard_count: Number(r.keyboard_count) }; });
+
+  const followers = db.prepare('SELECT COUNT(*) AS c FROM follows WHERE followed_id = ?').get(me).c;
 
   res.json({
     user: { id: req.user.id, nickname: req.user.nickname },
     totalStars: totalStars,
-    keyboards: keyboards.map(mapKeyboard)
+    followers: Number(followers),
+    keyboards: keyboards.map(mapKeyboard),
+    favorites: favorites.map(mapKeyboard),
+    following: following
   });
 });
 
@@ -818,6 +1045,7 @@ function housekeeping() {
 
 let server = null;
 syncSeeds().then(function () {
+  backfillTraits();
   housekeeping();
   setInterval(housekeeping, HOUR).unref();
   server = app.listen(PORT, HOST, function () {

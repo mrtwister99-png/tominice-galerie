@@ -113,8 +113,19 @@
     return ok;
   };
 
-  TG.copyCode = async function (code) {
+  // Prijme klavesnici (pak se zapocita i pocet zkopirovani) nebo jen text kodu.
+  TG.copyCode = async function (target) {
+    const item = target && typeof target === 'object' ? target : null;
+    const code = item ? item.code : target;
     const ok = await TG.copy(code);
+    if (ok && item && item.id) {
+      TG.api('/api/keyboards/' + item.id + '/copied', { method: 'POST' }).then(function (res) {
+        item.copy_count = res.copy_count;
+        document.querySelectorAll('[data-copies-for="' + item.id + '"]').forEach(function (el) {
+          el.textContent = TG.copiesText(res.copy_count);
+        });
+      }).catch(function () { /* pocitadlo neni dulezite */ });
+    }
     TG.toast(
       ok
         ? 'Zkopírováno. V Tomovnici: Záloha a obnovení → Zadat kód.'
@@ -122,6 +133,62 @@
       ok ? 'success' : 'error'
     );
     return ok;
+  };
+
+  TG.copiesText = function (n) {
+    return n > 0 ? 'Zkopírováno ' + n + '×' : '';
+  };
+
+  /* ------------------------------------------------------------------ stitky */
+
+  // Musi odpovidat TAGS v server.js.
+  TG.TAGS = {
+    minimal: 'Minimalistické', colorful: 'Barevné', retro: 'Retro', neon: 'Neonové', pastel: 'Pastelové',
+    mono: 'Černobílé', cute: 'Roztomilé', game: 'Herní', elegant: 'Elegantní', pixel: 'Pixelové'
+  };
+  TG.MAX_TAGS = 3;
+
+  /** Volba az 3 stitku tlacitky. Vrati objekt s get() a set(). */
+  TG.tagPicker = function (box, selected) {
+    let chosen = (selected || []).slice(0, TG.MAX_TAGS);
+    const buttons = {};
+    function paint() {
+      Object.keys(buttons).forEach(function (key) {
+        buttons[key].setAttribute('aria-pressed', String(chosen.indexOf(key) >= 0));
+      });
+    }
+    box.innerHTML = '';
+    box.classList.add('tag-picker');
+    Object.keys(TG.TAGS).forEach(function (key) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'tag-chip';
+      btn.textContent = TG.TAGS[key];
+      btn.addEventListener('click', function () {
+        const at = chosen.indexOf(key);
+        if (at >= 0) chosen.splice(at, 1);
+        else if (chosen.length >= TG.MAX_TAGS) { TG.toast('Vyber nejvýš ' + TG.MAX_TAGS + ' štítky.', 'error'); return; }
+        else chosen.push(key);
+        paint();
+      });
+      buttons[key] = btn;
+      box.appendChild(btn);
+    });
+    paint();
+    return {
+      get: function () { return chosen.slice(); },
+      set: function (list) { chosen = (list || []).slice(0, TG.MAX_TAGS); paint(); }
+    };
+  };
+
+  /** Vrati prihlaseneho, jinak vyzve k prihlaseni a vrati null. */
+  TG.needLogin = async function (message) {
+    const me = TG.current() || await TG.me();
+    if (!me) {
+      TG.toast(message || 'Nejdřív se přihlas.', 'error');
+      TG.openAuth('login');
+    }
+    return me;
   };
 
   /* ------------------------------------------------------ keyboard preview */
