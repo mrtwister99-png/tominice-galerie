@@ -238,7 +238,7 @@
           '<form id="form-login" class="form auth-form active" novalidate>' +
             '<div class="field">' +
               '<label for="login-nick">Přezdívka</label>' +
-              '<input type="text" id="login-nick" name="nickname" autocomplete="username" maxlength="20" required>' +
+              '<input type="text" id="login-nick" name="nickname" autocomplete="username" maxlength="20" autocapitalize="off" autocorrect="off" spellcheck="false" required>' +
             '</div>' +
             '<div class="field">' +
               '<label for="login-pass">Heslo</label>' +
@@ -252,33 +252,35 @@
           '<form id="form-register" class="form auth-form" novalidate>' +
             '<div class="field">' +
               '<label for="reg-nick">Přezdívka</label>' +
-              '<input type="text" id="reg-nick" name="nickname" autocomplete="username" maxlength="20" required>' +
+              '<input type="text" id="reg-nick" name="nickname" autocomplete="username" maxlength="20" autocapitalize="off" autocorrect="off" spellcheck="false" required>' +
               '<p class="hint">4–20 znaků: písmena, čísla, tečka, podtržítko, pomlčka.</p>' +
+              '<p class="nick-status" id="reg-nick-status" aria-live="polite"></p>' +
             '</div>' +
             '<div class="field">' +
               '<label for="reg-pass">Heslo</label>' +
               '<input type="password" id="reg-pass" name="password" autocomplete="new-password" maxlength="50" required>' +
-              '<p class="hint">8–50 znaků: malé a velké písmeno, číslice a speciální znak (např. ! ? . - _ @ #).</p>' +
             '</div>' +
             '<div class="field">' +
               '<label for="reg-pass2">Heslo znovu</label>' +
               '<input type="password" id="reg-pass2" name="password2" autocomplete="new-password" maxlength="50" required>' +
             '</div>' +
-            '<label class="check"><input type="checkbox" id="reg-saved"> Rozumím – kód si opíšu na papír.</label>' +
-            '<p class="hint" style="margin-top:-10px">Kód se zobrazí po dokončení registrace. E-mail tu nemáme. <a href="/soukromi" target="_blank" rel="noopener">Co o tobě ukládáme</a></p>' +
+            '<p class="hint">Po registraci ti ukážu obnovovací kód. Ulož si ho, e-mail tu nemáme. <a href="/soukromi" target="_blank" rel="noopener">Co o tobě ukládáme</a></p>' +
             '<p class="form-error" role="alert"></p>' +
             '<button class="btn btn-primary" type="submit">Registrovat</button>' +
           '</form>' +
 
           '<form id="form-recover" class="form auth-form" novalidate>' +
-            '<p class="form-note">Zadej přezdívku, 23znakový obnovovací kód a nové heslo (8–50 znaků, malé + velké písmeno, číslice, speciální znak).</p>' +
+            '<p class="form-note">Zadej přezdívku, obnovovací kód a nové heslo (8–50 znaků, malé + velké písmeno, číslice, speciální znak).</p>' +
             '<div class="field">' +
               '<label for="rec-nick">Přezdívka</label>' +
-              '<input type="text" id="rec-nick" name="nickname" autocomplete="username" maxlength="20" required>' +
+              '<input type="text" id="rec-nick" name="nickname" autocomplete="username" maxlength="20" autocapitalize="off" autocorrect="off" spellcheck="false" required>' +
             '</div>' +
             '<div class="field">' +
               '<label for="rec-code">Obnovovací kód</label>' +
-              '<input type="text" id="rec-code" name="recoveryCode" autocomplete="off" maxlength="23" required spellcheck="false">' +
+              '<div class="code-row">' +
+                '<input type="text" id="rec-code" name="recoveryCode" autocomplete="off" maxlength="32" autocapitalize="off" autocorrect="off" required spellcheck="false" placeholder="ABCD-EFGH-IJKL-…">' +
+                '<button type="button" class="btn btn-small" id="rec-paste" hidden>Vložit</button>' +
+              '</div>' +
             '</div>' +
             '<div class="field">' +
               '<label for="rec-pass">Nové heslo</label>' +
@@ -299,7 +301,10 @@
           '<h2 id="recovery-title">Ulož si obnovovací kód</h2>' +
           '<p id="recovery-text">Ulož si tento kód. Bez něj nejde obnovit heslo, e-mail tu nemáme.</p>' +
           '<div class="recovery-code" id="recovery-code"></div>' +
-          '<button type="button" class="btn btn-primary" id="recovery-copy">Kopírovat kód</button>' +
+          '<div class="code-actions">' +
+            '<button type="button" class="btn btn-primary" id="recovery-copy">Kopírovat kód</button>' +
+            '<button type="button" class="btn" id="recovery-download">Stáhnout .txt</button>' +
+          '</div>' +
           '<label class="check"><input type="checkbox" id="recovery-confirm"> Rozumím – kód si opíšu na papír.</label>' +
           '<button type="button" class="btn btn-primary" id="recovery-continue" disabled>Pokračovat</button>' +
         '</div>' +
@@ -340,15 +345,86 @@
   TG.openAuth = function (tab) {
     const dialog = authDialog();
     if (!dialog) return;
-    showTab(tab || 'login');
+    const name = tab || 'login';
+    showTab(name);
     if (!dialog.open) dialog.showModal();
+    // Kurzor rovnou do prvniho prazdneho pole.
+    setTimeout(function () {
+      const form = dialog.querySelector('#form-' + name);
+      if (!form) return;
+      const inputs = Array.prototype.slice.call(form.querySelectorAll('input:not([type="checkbox"])'));
+      const target = inputs.find(function (i) { return !i.value; }) || inputs[0];
+      if (target) target.focus();
+    }, 30);
   };
+
+  /* ----------------------------------------------------- chyby u poli */
+
+  function clearFieldError(input) {
+    const field = input.closest('.field');
+    if (!field) return;
+    field.classList.remove('invalid');
+    input.removeAttribute('aria-invalid');
+    field.querySelectorAll('.field-error').forEach(function (el) { el.remove(); });
+  }
+
+  TG.fieldError = function (input, message) {
+    clearFieldError(input);
+    const field = input.closest('.field');
+    if (!field) return;
+    field.classList.add('invalid');
+    input.setAttribute('aria-invalid', 'true');
+    const p = document.createElement('p');
+    p.className = 'field-error';
+    p.setAttribute('role', 'alert');
+    p.textContent = message;
+    field.appendChild(p);
+  };
+
+  TG.clearFieldErrors = function (form) {
+    form.querySelectorAll('.field input').forEach(clearFieldError);
+    form.querySelectorAll('.form-error').forEach(function (el) { el.textContent = ''; });
+  };
+
+  // Vypise chyby u vsech spatnych poli a presune kurzor na prvni z nich.
+  TG.failFields = function (form, list) {
+    TG.clearFieldErrors(form);
+    list.forEach(function (pair) { TG.fieldError(pair[0], pair[1]); });
+    if (list.length) list[0][0].focus();
+    return list.length > 0;
+  };
+
+  document.addEventListener('input', function (event) {
+    if (event.target.matches && event.target.matches('.field input')) clearFieldError(event.target);
+  });
+
+  /* ------------------------------------------------------ obnovovaci kod */
+
+  function groupCode(code) {
+    return String(code).replace(/[^A-Za-z0-9]/g, '').replace(/(.{4})(?=.)/g, '$1-');
+  }
+
+  function downloadCode(code, nickname) {
+    const text = 'Galerie Tomovnice – obnovovací kód\r\n' +
+      (nickname ? 'Přezdívka: ' + nickname + '\r\n' : '') +
+      'Kód: ' + code + '\r\n\r\n' +
+      'S kódem a přezdívkou si nastavíš nové heslo. Nikomu ho nedávej.\r\n';
+    const url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'tomovnice-obnovovaci-kod.txt';
+    (document.querySelector('dialog[open]') || document.body).appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+  }
 
   TG.showRecovery = function (code, options) {
     const opts = options || {};
     const dialog = recoveryDialog();
     if (!dialog) return;
-    dialog.querySelector('#recovery-code').textContent = code;
+    dialog.querySelector('#recovery-code').textContent = groupCode(code);
+    dialog._nickname = opts.nickname || '';
     dialog.querySelector('#recovery-title').textContent = opts.title || 'Ulož si obnovovací kód';
     dialog.querySelector('#recovery-text').textContent =
       opts.text || 'Ulož si tento kód. Bez něj nejde obnovit heslo, e-mail tu nemáme.';
@@ -364,8 +440,14 @@
   function wireDialogs() {
     document.querySelectorAll('dialog.modal').forEach(function (dialog) {
       dialog.addEventListener('click', function (event) {
-        if (event.target === dialog) dialog.close();
+        if (event.target === dialog && dialog.id !== 'recovery-dialog') dialog.close();
       });
+    });
+    // Obnovovaci kod nejde zavrit omylem (Esc, klepnuti vedle), dokud ho uzivatel nepotvrdi.
+    const recGuard = document.getElementById('recovery-dialog');
+    if (recGuard) recGuard.addEventListener('cancel', function (event) {
+      event.preventDefault();
+      TG.toast('Nejdřív si ulož kód a potvrď to přepínačem.', 'error');
     });
 
     document.addEventListener('click', function (event) {
@@ -388,14 +470,13 @@
     loginForm.addEventListener('submit', async function (event) {
       event.preventDefault();
       const errorEl = loginForm.querySelector('.form-error');
-      errorEl.textContent = '';
       const nickname = loginForm.nickname.value.trim();
       const password = loginForm.password.value;
       const remember = dialog.querySelector('#login-remember').checked;
-      if (!nickname || !password) {
-        errorEl.textContent = 'Zadej přezdívku a heslo.';
-        return;
-      }
+      const bad = [];
+      if (!nickname) bad.push([loginForm.nickname, 'Zadej přezdívku.']);
+      if (!password) bad.push([loginForm.password, 'Zadej heslo.']);
+      if (TG.failFields(loginForm, bad)) return;
       const btn = loginForm.querySelector('button[type="submit"]');
       btn.disabled = true;
       try {
@@ -417,54 +498,77 @@
 
     /* register */
     const regForm = dialog.querySelector('#form-register');
+    const nickStatus = dialog.querySelector('#reg-nick-status');
+    let nickTimer = 0;
+    let nickSeq = 0;
+    function setNickStatus(kind, text) {
+      nickStatus.className = 'nick-status' + (kind ? ' ' + kind : '');
+      nickStatus.textContent = text;
+    }
+    regForm.nickname.addEventListener('input', function () {
+      clearTimeout(nickTimer);
+      const seq = ++nickSeq;
+      const value = regForm.nickname.value.trim();
+      setNickStatus('', '');
+      if (!value) return;
+      if (/[^A-Za-z0-9._-]/.test(value)) {
+        setNickStatus('bad', '✗ Jen písmena bez diakritiky, čísla, tečka, podtržítko a pomlčka.');
+        return;
+      }
+      if (value.length < 4) return;
+      setNickStatus('wait', 'Kontroluju…');
+      nickTimer = setTimeout(async function () {
+        try {
+          const res = await TG.api('/api/nickname-available?name=' + encodeURIComponent(value));
+          if (seq !== nickSeq) return;
+          if (res.available) setNickStatus('ok', '✓ Přezdívka je volná.');
+          else setNickStatus('bad', '✗ Tato přezdívka je už obsazená.');
+        } catch (err) {
+          if (seq === nickSeq) setNickStatus('', '');
+        }
+      }, 400);
+    });
+
     regForm.addEventListener('submit', async function (event) {
       event.preventDefault();
       const errorEl = regForm.querySelector('.form-error');
-      errorEl.textContent = '';
       const nickname = regForm.nickname.value.trim();
       const password = regForm.password.value;
       const password2 = regForm.password2.value;
-      const savedCode = dialog.querySelector('#reg-saved').checked;
 
+      const bad = [];
       if (!/^[A-Za-z0-9._-]{4,20}$/.test(nickname)) {
-        errorEl.textContent = 'Přezdívka musí mít 4–20 znaků. Povolená jsou písmena, čísla, tečka, podtržítko a pomlčka.';
-        return;
+        bad.push([regForm.nickname, 'Přezdívka musí mít 4–20 znaků: písmena bez diakritiky, čísla, tečku, podtržítko nebo pomlčku.']);
       }
-      if (!TG.passwordOk(password)) {
-        errorEl.textContent = TG.PASSWORD_RULE;
-        return;
-      }
-      if (password !== password2) {
-        errorEl.textContent = 'Hesla se neshodují.';
-        return;
-      }
-      if (!savedCode) {
-        errorEl.textContent = 'Potvrď, že si kód opíšeš na papír.';
-        return;
-      }
+      if (!TG.passwordOk(password)) bad.push([regForm.password, TG.PASSWORD_RULE]);
+      if (password !== password2) bad.push([regForm.password2, 'Hesla se neshodují.']);
+      if (TG.failFields(regForm, bad)) return;
 
       const btn = regForm.querySelector('button[type="submit"]');
       btn.disabled = true;
       try {
         const data = await TG.api('/api/register', {
           method: 'POST',
-          body: { nickname: nickname, password: password, password2: password2, savedCode: true }
+          body: { nickname: nickname, password: password, password2: password2 }
         });
         dialog.close();
         regForm.reset();
+        setNickStatus('', '');
         state.user = data.user;
         lastKey = '';
         applyAuth();
         TG.showRecovery(data.recoveryCode, {
-          title: 'Ulož si obnovovací kód',
-          text: 'Ulož si tento kód. Bez něj nejde obnovit heslo, e-mail tu nemáme.',
+          title: 'Účet je hotový – ulož si kód',
+          text: 'Tohle je tvůj obnovovací kód. Bez něj nejde obnovit heslo, e-mail tu nemáme. Zkopíruj ho nebo stáhni.',
+          nickname: data.user.nickname,
           onDone: function () {
             TG.toast('Vítej, @' + data.user.nickname + '!', 'success');
             document.dispatchEvent(new CustomEvent('tg:auth', { detail: { user: data.user } }));
           }
         });
       } catch (err) {
-        errorEl.textContent = err.message;
+        if (err.status === 409) TG.fieldError(regForm.nickname, err.message);
+        else errorEl.textContent = err.message;
       } finally {
         btn.disabled = false;
       }
@@ -472,27 +576,32 @@
 
     /* recover */
     const recForm = dialog.querySelector('#form-recover');
+    const pasteBtn = dialog.querySelector('#rec-paste');
+    if (navigator.clipboard && navigator.clipboard.readText && window.isSecureContext) pasteBtn.hidden = false;
+    pasteBtn.addEventListener('click', async function () {
+      try {
+        const text = await navigator.clipboard.readText();
+        recForm.recoveryCode.value = text.trim().slice(0, 32);
+        recForm.recoveryCode.dispatchEvent(new Event('input', { bubbles: true }));
+        if (!recForm.password.value) recForm.password.focus();
+      } catch (err) {
+        TG.toast('Schránku nejde přečíst. Vlož kód ručně (podržení prstu → Vložit).', 'error');
+      }
+    });
     recForm.addEventListener('submit', async function (event) {
       event.preventDefault();
       const errorEl = recForm.querySelector('.form-error');
-      errorEl.textContent = '';
       const nickname = recForm.nickname.value.trim();
       const code = recForm.recoveryCode.value.trim();
       const password = recForm.password.value;
       const password2 = recForm.password2.value;
 
-      if (!nickname || !code) {
-        errorEl.textContent = 'Zadej přezdívku a obnovovací kód.';
-        return;
-      }
-      if (!TG.passwordOk(password)) {
-        errorEl.textContent = TG.PASSWORD_RULE;
-        return;
-      }
-      if (password !== password2) {
-        errorEl.textContent = 'Hesla se neshodují.';
-        return;
-      }
+      const bad = [];
+      if (!nickname) bad.push([recForm.nickname, 'Zadej přezdívku.']);
+      if (!code) bad.push([recForm.recoveryCode, 'Zadej obnovovací kód.']);
+      if (!TG.passwordOk(password)) bad.push([recForm.password, TG.PASSWORD_RULE]);
+      if (password !== password2) bad.push([recForm.password2, 'Hesla se neshodují.']);
+      if (TG.failFields(recForm, bad)) return;
 
       const btn = recForm.querySelector('button[type="submit"]');
       btn.disabled = true;
@@ -506,19 +615,17 @@
         TG.showRecovery(data.recoveryCode, {
           title: 'Nový obnovovací kód',
           text: 'Heslo je změněné. Ulož si nový obnovovací kód, starý už neplatí.',
+          nickname: nickname,
           continueLabel: 'Přihlásit se',
           onDone: function () {
             TG.openAuth('login');
             const loginNick = document.getElementById('login-nick');
-            if (loginNick) {
-              loginNick.value = nickname;
-              const pass = document.getElementById('login-pass');
-              if (pass) pass.focus();
-            }
+            if (loginNick) loginNick.value = nickname;
           }
         });
       } catch (err) {
-        errorEl.textContent = err.message;
+        if (err.status === 401) TG.fieldError(recForm.recoveryCode, err.message);
+        else errorEl.textContent = err.message;
       } finally {
         btn.disabled = false;
       }
@@ -542,6 +649,9 @@
         sel.addRange(range);
         TG.toast('Kód je označený – zkopíruj ho přes Ctrl+C / podržení prstu.', 'error');
       }
+    });
+    recDialog.querySelector('#recovery-download').addEventListener('click', function () {
+      downloadCode(recDialog.querySelector('#recovery-code').textContent, recDialog._nickname);
     });
     recDialog.querySelector('#recovery-continue').addEventListener('click', function () {
       const done = recDialog._onDone;
@@ -574,7 +684,72 @@
       if (dialog) dialog.addEventListener('close', function () { show(false); });
       show(false);
       wrap.appendChild(btn);
+      input._showPw = show;
+
+      if (input.name === 'password' && input.autocomplete === 'new-password') addPasswordHelpers(input, wrap);
     });
+  }
+
+  const PW_RULES = [
+    ['8–50 znaků', function (pw) { return pw.length >= 8 && pw.length <= 50; }],
+    ['malé písmeno', function (pw) { return /[a-z]/.test(pw); }],
+    ['velké písmeno', function (pw) { return /[A-Z]/.test(pw); }],
+    ['číslice', function (pw) { return /[0-9]/.test(pw); }],
+    ['speciální znak (např. ! ? . - _ @ #)', function (pw) { return /[^A-Za-z0-9]/.test(pw); }]
+  ];
+
+  function generatePassword() {
+    const sets = ['abcdefghijkmnopqrstuvwxyz', 'ABCDEFGHJKLMNPQRSTUVWXYZ', '23456789', '!?.-_@#$%'];
+    const all = sets.join('');
+    const rnd = function (n) {
+      const buf = new Uint32Array(1);
+      const limit = 4294967296 - (4294967296 % n);
+      do { crypto.getRandomValues(buf); } while (buf[0] >= limit);
+      return buf[0] % n;
+    };
+    const out = sets.map(function (set) { return set[rnd(set.length)]; });
+    while (out.length < 16) out.push(all[rnd(all.length)]);
+    for (let i = out.length - 1; i > 0; i--) {
+      const j = rnd(i + 1);
+      const t = out[i]; out[i] = out[j]; out[j] = t;
+    }
+    return out.join('');
+  }
+
+  // Zivy seznam pravidel pod polem a tlacitko "Vymyslet heslo".
+  function addPasswordHelpers(input, wrap) {
+    const list = document.createElement('ul');
+    list.className = 'pw-rules';
+    list.setAttribute('aria-label', 'Pravidla hesla');
+    const items = PW_RULES.map(function (rule) {
+      const li = document.createElement('li');
+      li.textContent = rule[0];
+      list.appendChild(li);
+      return li;
+    });
+    function update() {
+      items.forEach(function (li, i) { li.classList.toggle('ok', PW_RULES[i][1](input.value)); });
+    }
+    input.addEventListener('input', update);
+    input.form && input.form.addEventListener('reset', function () { setTimeout(update, 0); });
+    wrap.insertAdjacentElement('afterend', list);
+
+    const gen = document.createElement('button');
+    gen.type = 'button';
+    gen.className = 'btn btn-small pw-gen';
+    gen.textContent = 'Vymyslet heslo za mě';
+    gen.addEventListener('click', function () {
+      const pw = generatePassword();
+      [input, input.form && input.form.elements.password2].forEach(function (el) {
+        if (!el) return;
+        el.value = pw;
+        if (el._showPw) el._showPw(true);
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      TG.toast('Heslo je vyplněné. Ulož si ho (nebo ho nech uložit prohlížeč).', 'success');
+    });
+    list.insertAdjacentElement('afterend', gen);
+    update();
   }
 
   /* --------------------------------------------------------------- startup */

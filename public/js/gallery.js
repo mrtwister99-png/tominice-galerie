@@ -10,6 +10,7 @@
     sort: 'new',
     page: 1,
     autor: '',
+    mine: false,
     items: new Map(),
     totalPages: 1,
     total: 0
@@ -20,6 +21,7 @@
   const emptyBox = document.getElementById('empty-state');
   const pagination = document.getElementById('pagination');
   const sortSelect = document.getElementById('sort');
+  const mineBtn = document.getElementById('filter-mine');
   const countEl = document.getElementById('gallery-count');
   const userPage = document.getElementById('user-page');
   const detailDialog = document.getElementById('detail-dialog');
@@ -32,6 +34,7 @@
   const params = new URLSearchParams(location.search);
   state.sort = ['az', 'stars'].indexOf(params.get('sort')) >= 0 ? params.get('sort') : 'new';
   state.page = Math.max(1, parseInt(params.get('page'), 10) || 1);
+  state.mine = !userPage && params.get('mine') === '1';
   if (userPage) {
     state.autor = (params.get('jmeno') || '').trim().slice(0, 20);
   } else if (params.get('autor')) {
@@ -47,9 +50,19 @@
   }
   markSort();
 
+  // Filtr "Moje" se ukaze jen prihlasenemu.
+  function syncMineButton() {
+    if (!mineBtn) return;
+    const me = TG.current();
+    mineBtn.hidden = !me;
+    if (!me && state.mine) state.mine = false;
+    mineBtn.setAttribute('aria-pressed', String(state.mine));
+  }
+
   function syncUrl() {
     const next = new URLSearchParams();
     if (state.sort !== 'new') next.set('sort', state.sort);
+    if (state.mine) next.set('mine', '1');
     if (state.page > 1) next.set('page', String(state.page));
     if (userPage) next.set('jmeno', state.autor);
     const query = next.toString();
@@ -182,8 +195,11 @@
 
   /* --------------------------------------------------------------- starring */
 
+  const starBusy = new Set();
+
+  // Diamant se zmeni hned; kdyz server odmitne, vrati se zpet.
   async function toggleStar(item, btn) {
-    const me = await TG.me();
+    const me = TG.current() || await TG.me();
     if (!me) {
       TG.toast('Pro hodnocení se přihlas.', 'error');
       TG.openAuth('login');
@@ -193,20 +209,25 @@
       TG.toast('Vlastní klávesnici nemůžeš hodnotit.', 'error');
       return;
     }
-    btn.disabled = true;
+    if (starBusy.has(item.id)) return;
+    starBusy.add(item.id);
+
+    const before = { count: item.star_count, starred: !!item.starred };
+    const now = !before.starred;
+    applyStar(item.id, Math.max(0, before.count + (now ? 1 : -1)), now, true);
     try {
       const res = await TG.api('/api/keyboards/' + item.id + '/star', { method: 'POST' });
       applyStar(item.id, res.star_count, !!res.starred);
-      TG.toast(res.starred ? 'Diamant přidán!' : 'Diamant odebrán.', 'success');
       if (userPage) loadUser();
     } catch (err) {
+      applyStar(item.id, before.count, before.starred);
       TG.toast(err.message, 'error');
     } finally {
-      btn.disabled = isMine(item);
+      starBusy.delete(item.id);
     }
   }
 
-  function applyStar(id, count, starred) {
+  function applyStar(id, count, starred, pop) {
     const item = state.items.get(id);
     if (item) {
       item.star_count = count;
@@ -218,6 +239,11 @@
     document.querySelectorAll('[data-star-btn="' + id + '"]').forEach(function (btn) {
       btn.classList.toggle('is-starred', !!starred);
       TG.setDiamonds(btn, starLabel({ starred: starred }));
+      if (pop && starred) {
+        btn.classList.remove('pop');
+        void btn.offsetWidth;
+        btn.classList.add('pop');
+      }
     });
     if (detailDialog && detailDialog.open && detailDialog._item && detailDialog._item.id === id) {
       detailDialog._item.star_count = count;
@@ -529,13 +555,64 @@
     }
   }
 
+  function skeletonCard() {
+    const card = element('div', 'card skeleton-card');
+    card.setAttribute('aria-hidden', 'true');
+    card.appendChild(element('div', 'skeleton sk-media'));
+    card.appendChild(element('div', 'skeleton sk-line'));
+    card.appendChild(element('div', 'skeleton sk-line short'));
+    return card;
+  }
+
+  function showSkeletons() {
+    grid.innerHTML = '';
+    grid.setAttribute('aria-busy', 'true');
+    for (let i = 0; i < 6; i++) grid.appendChild(skeletonCard());
+  }
+
   async function loadFeatured() {
     if (!showcase) return;
+    // Hned ukaz prazdne dlazdice, ať stranka neskace.
+    if (!tiles.length) {
+      const section = document.getElementById('showcase-section');
+      showcase.innerHTML = '';
+      for (let i = 0; i < TILES; i++) {
+        const sk = element('figure', 'tile skeleton-tile');
+        sk.setAttribute('aria-hidden', 'true');
+        sk.appendChild(element('div', 'skeleton sk-media'));
+        showcase.appendChild(sk);
+      }
+      section.hidden = false;
+    }
     try {
       const data = await TG.api('/api/keyboards/random');
       setupShowcase(data.items || []);
     } catch (err) {
-      /* the random block is optional decoration */
+      if (!tiles.length) {
+        showcase.innerHTML = '';
+        document.getElementById('showcase-section').hidden = true;
+      }
+    }
+  }
+
+  // Prazdny stav podle toho, kdo se dival a co.
+  function renderEmpty() {
+    if (!emptyBox) return;
+    const title = document.getElementById('empty-title');
+    const add = document.getElementById('empty-add');
+    const me = TG.current();
+    const own = userPage
+      ? !!(me && me.nickname.toLowerCase() === state.autor.toLowerCase())
+      : state.mine;
+    if (own) {
+      title.textContent = 'Zatím jsi nepřidal žádnou klávesnici.';
+      if (add) { add.textContent = 'Přidej první klávesnici'; add.hidden = false; }
+    } else if (userPage) {
+      title.textContent = 'Tenhle uživatel zatím nic nepřidal.';
+      if (add) add.hidden = true;
+    } else {
+      title.textContent = 'Zatím tu nejsou žádné klávesnice.';
+      if (add) { add.textContent = 'Přidat klávesnici'; add.hidden = false; }
     }
   }
 
@@ -545,11 +622,10 @@
     query.set('sort', state.sort);
     if (userPage) query.set('autor', state.autor || '-');
 
-    grid.innerHTML = '';
-    const loading = document.createElement('div');
-    loading.className = 'empty';
-    loading.textContent = 'Načítám klávesnice…';
-    grid.appendChild(loading);
+    showSkeletons();
+    if (emptyBox) emptyBox.hidden = true;
+    syncMineButton();
+    if (state.mine) query.set('mine', '1');
 
     try {
       const data = await TG.api('/api/keyboards?' + query.toString());
@@ -559,18 +635,22 @@
         state.page = data.totalPages;
         return loadGallery();
       }
+      grid.removeAttribute('aria-busy');
       grid.innerHTML = '';
       renderInto(grid, data.items || []);
 
+      renderEmpty();
       if (emptyBox) emptyBox.hidden = state.total !== 0;
       if (countEl) countEl.textContent = state.total + ' ' + TG.plural(state.total, 'klávesnice', 'klávesnice', 'klávesnic');
       renderPagination();
       syncUrl();
     } catch (err) {
+      grid.removeAttribute('aria-busy');
       grid.innerHTML = '';
       const box = document.createElement('div');
       box.className = 'empty';
-      box.textContent = 'Klávesnice se nepodařilo načíst. ' + err.message;
+      box.textContent = 'Klávesnice se nepodařilo načíst. ' + err.message + ' ';
+      box.appendChild(button('btn btn-small', 'Zkusit znovu', loadGallery));
       grid.appendChild(box);
     }
   }
@@ -587,12 +667,26 @@
     });
   }
 
+  if (mineBtn) {
+    mineBtn.addEventListener('click', function () {
+      state.mine = !state.mine;
+      state.page = 1;
+      syncMineButton();
+      syncUrl();
+      loadGallery();
+    });
+  }
+
   document.addEventListener('tg:auth', function () {
     loadFeatured();
     loadGallery();
   });
 
   if (userPage) loadUser();
-  loadFeatured();
-  loadGallery();
+  // Nejdriv zjistime, kdo je prihlaseny (kvuli "Moje" a prazdnemu stavu), pak nacteme galerii.
+  showSkeletons();
+  TG.me().then(function () {
+    loadFeatured();
+    loadGallery();
+  });
 })();

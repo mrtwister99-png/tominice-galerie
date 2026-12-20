@@ -183,3 +183,58 @@ dialog.modal::backdrop { background: rgba(0, 0, 0, .65); }
 
 .site-footer { padding: 26px 0 30px; font-size: 13px; color: #D0D0D6; }
 .site-footer .container { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+
+
+/* ---- v1.10: formulare, kostry, mobilni okna ---- */
+.btn[hidden], .pill[hidden] { display: none !important; }
+.field.invalid input { border-color: var(--danger); }
+.field-error { color: #FF8A8A; font-size: 13px; margin: 6px 0 0; }
+.nick-status { font-size: 13px; margin: 6px 0 0; min-height: 0; color: var(--dim); }
+.nick-status:empty { display: none; }
+.nick-status.ok { color: var(--green); }
+.nick-status.bad { color: #FF8A8A; }
+.pw-rules { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 0; margin: 8px 0 0; font-size: 13px; color: var(--dim); }
+.pw-rules li::before { content: "○ "; }
+.pw-rules li.ok { color: var(--green); }
+.pw-rules li.ok::before { content: "✓ "; }
+.pw-gen { margin-top: 8px; }
+.code-row { display: flex; gap: 8px; align-items: stretch; }
+.code-row input { flex: 1 1 auto; min-width: 0; }
+.code-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.code-actions .btn { flex: 1 1 auto; }
+
+/* kostry pri nacitani */
+.skeleton { background: linear-gradient(100deg, #2A2A30 30%, #3A3A42 50%, #2A2A30 70%); background-size: 200% 100%; border-radius: 12px; animation: sk-shimmer 1.3s linear infinite; }
+.sk-media { aspect-ratio: 16 / 9; }
+.sk-line { height: 16px; margin-top: 12px; }
+.sk-line.short { width: 55%; }
+.skeleton-card { padding: 8px; border: 1px solid #FFFFFF22; cursor: default; }
+.skeleton-tile { padding: 6px; background: var(--card); border: 1px solid #FFFFFF33; border-radius: 16px; margin: 0; }
+@keyframes sk-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+
+/* diamant po klepnuti */
+.btn-star.pop { animation: star-pop .35s ease-out; }
+@keyframes star-pop { 0% { transform: scale(1); } 40% { transform: scale(1.18); } 100% { transform: scale(1); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton, .btn-star.pop, dialog.modal[open] { animation: none; }
+}
+
+/* dotykova zarizeni: cile aspon 44 px */
+@media (pointer: coarse) {
+  .btn-small, .tab, .pill, .pagination button, .tile-copy, .pw-toggle, .nav-link { min-height: 44px; }
+  .pagination button { min-width: 44px; }
+  .modal-close { width: 44px; height: 44px; }
+}
+
+/* telefon: okna vyjizdeji zespodu jako sheet */
+@media (max-width: 600px) {
+  dialog.modal {
+    width: 100vw; max-width: 100vw; margin: auto 0 0; max-height: 92dvh;
+    border-radius: 18px 18px 0 0; border-bottom: 0;
+  }
+  dialog.modal[open] { animation: sheet-up .22s ease-out; }
+  .modal-card { padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px)); }
+  .pw-rules { gap: 4px 10px; }
+}
+@keyframes sheet-up { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }

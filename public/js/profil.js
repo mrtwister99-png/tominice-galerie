@@ -135,24 +135,16 @@
     passwordForm.addEventListener('submit', async function (event) {
       event.preventDefault();
       const errEl = passwordForm.querySelector('.form-error');
-      errEl.textContent = '';
 
       const oldPassword = passwordForm.oldPassword.value;
       const password = passwordForm.password.value;
       const password2 = passwordForm.password2.value;
 
-      if (!oldPassword) {
-        errEl.textContent = 'Zadej současné heslo.';
-        return;
-      }
-      if (!TG.passwordOk(password)) {
-        errEl.textContent = TG.PASSWORD_RULE;
-        return;
-      }
-      if (password !== password2) {
-        errEl.textContent = 'Hesla se neshodují.';
-        return;
-      }
+      const bad = [];
+      if (!oldPassword) bad.push([passwordForm.oldPassword, 'Zadej současné heslo.']);
+      if (!TG.passwordOk(password)) bad.push([passwordForm.password, TG.PASSWORD_RULE]);
+      if (password !== password2) bad.push([passwordForm.password2, 'Hesla se neshodují.']);
+      if (TG.failFields(passwordForm, bad)) return;
 
       const btn = passwordForm.querySelector('button[type="submit"]');
       btn.disabled = true;
@@ -165,7 +157,8 @@
         if (passwordDialog) passwordDialog.close();
         TG.toast('Heslo změněno.', 'success');
       } catch (err) {
-        errEl.textContent = err.message;
+        if (/Současné heslo/.test(err.message)) TG.fieldError(passwordForm.oldPassword, err.message);
+        else errEl.textContent = err.message;
       } finally {
         btn.disabled = false;
       }

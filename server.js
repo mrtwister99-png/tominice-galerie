@@ -419,14 +419,12 @@ app.post('/api/register', async function (req, res, next) {
   const nickname = cleanText(body.nickname, 40);
   const password = typeof body.password === 'string' ? body.password : '';
   const password2 = typeof body.password2 === 'string' ? body.password2 : '';
-  const savedCode = body.savedCode === true;
 
   if (!NICKNAME_RE.test(nickname)) {
     return fail(res, 400, 'Přezdívka musí mít 4-20 znaků. Povolená jsou písmena, čísla, tečka, podtržítko a pomlčka.');
   }
   if (passwordProblem(password)) return fail(res, 400, PASSWORD_RULE);
   if (password !== password2) return fail(res, 400, 'Hesla se neshodují.');
-  if (!savedCode) return fail(res, 400, 'Potvrď, že si kód opíšeš na papír.');
 
   const ipHash = hashIp(clientIp(req));
   if (recentIpCount('reg_attempts', ipHash, HOUR) >= 10) {
@@ -454,6 +452,15 @@ app.post('/api/register', async function (req, res, next) {
   } catch (err) {
     next(err);
   }
+});
+
+app.get('/api/nickname-available', function (req, res) {
+  if (tooMany('nick|' + clientIp(req), 60, 60000)) return fail(res, 429, TOO_MANY);
+  const name = cleanText(req.query.name, 40);
+  if (!NICKNAME_RE.test(name)) return res.json({ valid: false, available: false });
+  const exists = db.prepare('SELECT 1 FROM users WHERE lower(nickname) = lower(?)').get(name);
+  res.set('Cache-Control', 'no-store');
+  res.json({ valid: true, available: !exists });
 });
 
 app.post('/api/login', async function (req, res, next) {
@@ -501,7 +508,7 @@ app.post('/api/recover', async function (req, res, next) {
   try {
   const body = req.body || {};
   const nickname = cleanText(body.nickname, 40);
-  const recoveryCode = cleanText(body.recoveryCode, 64);
+  const recoveryCode = cleanText(body.recoveryCode, 64).replace(/[^A-Za-z0-9]/g, '');
   const password = typeof body.password === 'string' ? body.password : '';
   const password2 = typeof body.password2 === 'string' ? body.password2 : '';
 
@@ -583,13 +590,16 @@ function listKeyboards(req, options) {
   const params = [userId];
   let where = '';
 
-  if (options.autor) {
+  if (options.mine && req.user) {
+    where = 'WHERE k.user_id = ?';
+    params.push(req.user.id);
+  } else if (options.autor) {
     where = 'WHERE lower(u.nickname) = lower(?)';
     params.push(options.autor);
   }
 
   const countSql = 'SELECT COUNT(*) AS c FROM keyboards k JOIN users u ON u.id = k.user_id ' + where;
-  const total = db.prepare(countSql).get.apply(db.prepare(countSql), options.autor ? [options.autor] : []).c;
+  const total = db.prepare(countSql).get.apply(db.prepare(countSql), params.slice(1)).c;
 
   const order = SORTS[options.sort] || SORTS.new;
   const sql = 'SELECT k.*, u.nickname, ' +
@@ -627,6 +637,7 @@ app.get('/api/keyboards', function (req, res) {
   const autor = cleanText(req.query.autor, 20);
   const data = listKeyboards(req, {
     autor: autor,
+    mine: req.query.mine === '1',
     sort: sort,
     limit: PAGE_SIZE,
     offset: (page - 1) * PAGE_SIZE
