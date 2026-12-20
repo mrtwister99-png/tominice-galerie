@@ -161,7 +161,7 @@ dialog.modal::backdrop { background: rgba(0, 0, 0, .65); }
 .tab[aria-selected="true"] { background: var(--accent); color: #fff; }
 .auth-form { display: none; }
 .auth-form.active { display: flex; }
-.recovery-code { font: 18px monospace; text-align: center; background: var(--field); border-radius: 12px; padding: 14px; margin: 10px 0; word-break: break-all; }
+.recovery-code { user-select: all; -webkit-user-select: all; font: 18px monospace; text-align: center; background: var(--field); border-radius: 12px; padding: 14px; margin: 10px 0; word-break: break-all; }
 #recovery-dialog .modal-card { display: flex; flex-direction: column; gap: 10px; }
 
 /* pridat a profil */

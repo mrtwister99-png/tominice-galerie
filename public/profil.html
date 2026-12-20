@@ -71,12 +71,12 @@
       </div>
       <div class="field">
         <label for="pw-new">Nové heslo</label>
-        <input type="password" id="pw-new" name="password" autocomplete="new-password" minlength="8" required>
-        <p class="hint">Aspoň 8 znaků.</p>
+        <input type="password" id="pw-new" name="password" autocomplete="new-password" maxlength="50" required>
+        <p class="hint">8–50 znaků: malé a velké písmeno, číslice a speciální znak.</p>
       </div>
       <div class="field">
         <label for="pw-new2">Nové heslo znovu</label>
-        <input type="password" id="pw-new2" name="password2" autocomplete="new-password" minlength="8" required>
+        <input type="password" id="pw-new2" name="password2" autocomplete="new-password" maxlength="50" required>
       </div>
       <p class="form-error" role="alert"></p>
       <button class="btn btn-primary" type="submit">Uložit nové heslo</button>

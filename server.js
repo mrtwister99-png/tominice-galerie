@@ -134,6 +134,14 @@ const NICKNAME_RE = /^[A-Za-z0-9._-]{4,20}$/;
 // scrypt bezi asynchronne, aby hadani hesel nezastavilo cely server.
 const scrypt = require('util').promisify(crypto.scrypt);
 
+const PASSWORD_RULE = 'Heslo musí mít 8–50 znaků, aspoň jedno malé a jedno velké písmeno, jednu číslici a jeden speciální znak.';
+function passwordProblem(pw) {
+  if (pw.length < 8 || pw.length > 50 || !/[a-z]/.test(pw) || !/[A-Z]/.test(pw) || !/[0-9]/.test(pw) || !/[^A-Za-z0-9]/.test(pw)) {
+    return PASSWORD_RULE;
+  }
+  return '';
+}
+
 async function hashSecret(secret) {
   const salt = crypto.randomBytes(16).toString('hex');
   const key = (await scrypt(secret, salt, 64)).toString('hex');
@@ -416,8 +424,7 @@ app.post('/api/register', async function (req, res, next) {
   if (!NICKNAME_RE.test(nickname)) {
     return fail(res, 400, 'Přezdívka musí mít 4-20 znaků. Povolená jsou písmena, čísla, tečka, podtržítko a pomlčka.');
   }
-  if (password.length < 8) return fail(res, 400, 'Heslo musí mít aspoň 8 znaků.');
-  if (password.length > 200) return fail(res, 400, 'Heslo je příliš dlouhé.');
+  if (passwordProblem(password)) return fail(res, 400, PASSWORD_RULE);
   if (password !== password2) return fail(res, 400, 'Hesla se neshodují.');
   if (!savedCode) return fail(res, 400, 'Potvrď, že si kód opíšeš na papír.');
 
@@ -500,8 +507,7 @@ app.post('/api/recover', async function (req, res, next) {
 
   if (!nickname || !recoveryCode) return fail(res, 400, 'Zadej přezdívku a obnovovací kód.');
   if (tooMany('recover|' + clientIp(req), 5, HOUR)) return fail(res, 429, TOO_MANY);
-  if (password.length > 200) return fail(res, 400, 'Heslo je příliš dlouhé.');
-  if (password.length < 8) return fail(res, 400, 'Nové heslo musí mít aspoň 8 znaků.');
+  if (passwordProblem(password)) return fail(res, 400, PASSWORD_RULE);
   if (password !== password2) return fail(res, 400, 'Hesla se neshodují.');
 
   const user = db.prepare(
@@ -538,9 +544,8 @@ app.post('/api/change-password', requireUser, async function (req, res, next) {
   const password = typeof body.password === 'string' ? body.password : '';
   const password2 = typeof body.password2 === 'string' ? body.password2 : '';
 
-  if (password.length < 8) return fail(res, 400, 'Nové heslo musí mít aspoň 8 znaků.');
+  if (passwordProblem(password)) return fail(res, 400, PASSWORD_RULE);
   if (password !== password2) return fail(res, 400, 'Hesla se neshodují.');
-  if (password.length > 200) return fail(res, 400, 'Heslo je příliš dlouhé.');
   if (tooMany('change|' + req.user.id, 10, HOUR)) return fail(res, 429, TOO_MANY);
 
   const user = db.prepare('SELECT id, password_hash FROM users WHERE id = ?').get(req.user.id);

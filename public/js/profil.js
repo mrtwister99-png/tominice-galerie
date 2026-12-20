@@ -145,8 +145,8 @@
         errEl.textContent = 'Zadej současné heslo.';
         return;
       }
-      if (password.length < 8) {
-        errEl.textContent = 'Nové heslo musí mít aspoň 8 znaků.';
+      if (!TG.passwordOk(password)) {
+        errEl.textContent = TG.PASSWORD_RULE;
         return;
       }
       if (password !== password2) {

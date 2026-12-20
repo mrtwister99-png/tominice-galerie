@@ -87,6 +87,11 @@
 
   /* ----------------------------------------------------------- clipboard */
 
+  TG.PASSWORD_RULE = 'Heslo musí mít 8–50 znaků, aspoň jedno malé a jedno velké písmeno, jednu číslici a jeden speciální znak.';
+  TG.passwordOk = function (pw) {
+    return pw.length >= 8 && pw.length <= 50 && /[a-z]/.test(pw) && /[A-Z]/.test(pw) && /[0-9]/.test(pw) && /[^A-Za-z0-9]/.test(pw);
+  };
+
   TG.copy = async function (text) {
     try {
       if (navigator.clipboard && window.isSecureContext) {
@@ -252,12 +257,12 @@
             '</div>' +
             '<div class="field">' +
               '<label for="reg-pass">Heslo</label>' +
-              '<input type="password" id="reg-pass" name="password" autocomplete="new-password" minlength="8" required>' +
-              '<p class="hint">Aspoň 8 znaků.</p>' +
+              '<input type="password" id="reg-pass" name="password" autocomplete="new-password" maxlength="50" required>' +
+              '<p class="hint">8–50 znaků: malé a velké písmeno, číslice a speciální znak (např. ! ? . - _ @ #).</p>' +
             '</div>' +
             '<div class="field">' +
               '<label for="reg-pass2">Heslo znovu</label>' +
-              '<input type="password" id="reg-pass2" name="password2" autocomplete="new-password" minlength="8" required>' +
+              '<input type="password" id="reg-pass2" name="password2" autocomplete="new-password" maxlength="50" required>' +
             '</div>' +
             '<label class="check"><input type="checkbox" id="reg-saved"> Rozumím – kód si opíšu na papír.</label>' +
             '<p class="hint" style="margin-top:-10px">Kód se zobrazí po dokončení registrace. E-mail tu nemáme. <a href="/soukromi" target="_blank" rel="noopener">Co o tobě ukládáme</a></p>' +
@@ -266,7 +271,7 @@
           '</form>' +
 
           '<form id="form-recover" class="form auth-form" novalidate>' +
-            '<p class="form-note">Zadej přezdívku, 23znakový obnovovací kód a nové heslo. E-mail nepoužíváme.</p>' +
+            '<p class="form-note">Zadej přezdívku, 23znakový obnovovací kód a nové heslo (8–50 znaků, malé + velké písmeno, číslice, speciální znak).</p>' +
             '<div class="field">' +
               '<label for="rec-nick">Přezdívka</label>' +
               '<input type="text" id="rec-nick" name="nickname" autocomplete="username" maxlength="20" required>' +
@@ -277,11 +282,11 @@
             '</div>' +
             '<div class="field">' +
               '<label for="rec-pass">Nové heslo</label>' +
-              '<input type="password" id="rec-pass" name="password" autocomplete="new-password" minlength="8" required>' +
+              '<input type="password" id="rec-pass" name="password" autocomplete="new-password" maxlength="50" required>' +
             '</div>' +
             '<div class="field">' +
               '<label for="rec-pass2">Nové heslo znovu</label>' +
-              '<input type="password" id="rec-pass2" name="password2" autocomplete="new-password" minlength="8" required>' +
+              '<input type="password" id="rec-pass2" name="password2" autocomplete="new-password" maxlength="50" required>' +
             '</div>' +
             '<p class="form-error" role="alert"></p>' +
             '<button class="btn btn-primary" type="submit">Změnit heslo</button>' +
@@ -425,8 +430,8 @@
         errorEl.textContent = 'Přezdívka musí mít 4–20 znaků. Povolená jsou písmena, čísla, tečka, podtržítko a pomlčka.';
         return;
       }
-      if (password.length < 8) {
-        errorEl.textContent = 'Heslo musí mít aspoň 8 znaků.';
+      if (!TG.passwordOk(password)) {
+        errorEl.textContent = TG.PASSWORD_RULE;
         return;
       }
       if (password !== password2) {
@@ -480,8 +485,8 @@
         errorEl.textContent = 'Zadej přezdívku a obnovovací kód.';
         return;
       }
-      if (password.length < 8) {
-        errorEl.textContent = 'Nové heslo musí mít aspoň 8 znaků.';
+      if (!TG.passwordOk(password)) {
+        errorEl.textContent = TG.PASSWORD_RULE;
         return;
       }
       if (password !== password2) {
@@ -524,9 +529,19 @@
     recDialog.querySelector('#recovery-confirm').addEventListener('change', function (event) {
       recDialog.querySelector('#recovery-continue').disabled = !event.target.checked;
     });
-    recDialog.querySelector('#recovery-copy').addEventListener('click', function () {
-      TG.copy(recDialog.querySelector('#recovery-code').textContent);
-      TG.toast('Kód zkopírován do schránky.', 'success');
+    recDialog.querySelector('#recovery-copy').addEventListener('click', async function () {
+      const box = recDialog.querySelector('#recovery-code');
+      const ok = await TG.copy(box.textContent);
+      if (ok) {
+        TG.toast('Kód zkopírován do schránky.', 'success');
+      } else {
+        const range = document.createRange();
+        range.selectNodeContents(box);
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+        TG.toast('Kód je označený – zkopíruj ho přes Ctrl+C / podržení prstu.', 'error');
+      }
     });
     recDialog.querySelector('#recovery-continue').addEventListener('click', function () {
       const done = recDialog._onDone;
