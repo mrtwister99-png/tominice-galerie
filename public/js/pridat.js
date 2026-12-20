@@ -43,7 +43,7 @@
     return { title: title, code: code, titleOk: titleOk, codeOk: codeOk };
   }
 
-  const TOKEN = /FAZT1-([A-Za-z0-9_-]+)/;
+  const TOKEN = /(?:NICE1|TOMO1|FAZT1)-([A-Za-z0-9_-]+)/;
   const codeState = document.getElementById('code-state');
   let timer = 0;
   let turn = 0;

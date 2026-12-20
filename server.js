@@ -799,7 +799,7 @@ app.post('/api/keyboards', requireUser, function (req, res, next) {
 
   if (title.length < 1 || title.length > 40) return reject(400, 'Název klávesnice musí mít 1-40 znaků.');
   const style = code && code.length <= 10000 ? decodeStyle(code) : null;
-  if (!style) return reject(400, 'Tohle není platný kód z Tomovnice (začíná FAZT1-).');
+  if (!style) return reject(400, 'Tohle není platný kód z Tomovnice (začíná NICE1-).');
 
   const recent = db.prepare('SELECT COUNT(*) AS c FROM keyboards WHERE user_id = ? AND created_at > ?')
     .get(req.user.id, Date.now() - DAY).c;

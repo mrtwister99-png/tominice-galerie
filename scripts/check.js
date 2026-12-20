@@ -20,4 +20,8 @@ assert.strictEqual(decodeStyle('A'.repeat(10000)), null);
 const bomb = zlib.deflateRawSync(Buffer.alloc(5 * 1024 * 1024)).toString('base64url');
 assert.strictEqual(decodeStyle('FAZT1-' + bomb), null);
 assert.strictEqual(extractToken('Muj design: FAZT1-xyz_1 zkus ho'), 'FAZT1-xyz_1');
+assert.strictEqual(extractToken('Muj design: NICE1-xyz_1 zkus ho'), 'NICE1-xyz_1');
+assert.strictEqual(extractToken('TOMO1-xyz_1'), 'TOMO1-xyz_1');
+assert.strictEqual(decodeStyle('NICE1-' + seeds[0].code.slice(6)).layout, 'qwertz');
+assert.strictEqual(decodeStyle('NICE1-abc'), null);
 console.log('OK: ' + seeds.length + ' vzhledu, ctecka kodu v poradku.');
