@@ -295,3 +295,11 @@ textarea.short { min-height: 80px; font-family: inherit; font-size: 15px; word-b
 .follow-list .meta { margin: 0 auto 0 0; }
 
 @media (max-width: 600px) { .filter-bar { margin: 0 -16px 10px; } }
+
+/* odznak s poctem zkopirovani */
+.card-stats { display: inline-flex; align-items: center; gap: 10px; flex: none; }
+.copies-badge {
+  display: inline-flex; align-items: center; padding: 4px 12px; border-radius: 999px; background: #0080FF44; border: 1.5px solid var(--accent);
+  color: #fff; font-size: 15px; font-weight: 700; white-space: nowrap;
+}
+.tile-caption .copies-badge { flex: none; margin-left: auto; margin-right: 6px; }

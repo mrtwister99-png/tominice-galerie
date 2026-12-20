@@ -124,6 +124,10 @@
         document.querySelectorAll('[data-copies-for="' + item.id + '"]').forEach(function (el) {
           el.textContent = TG.copiesText(res.copy_count);
         });
+        document.querySelectorAll('[data-copies-badge="' + item.id + '"]').forEach(function (el) {
+          el.textContent = TG.copiesBadge(res.copy_count);
+          el.title = TG.copiesText(res.copy_count) || 'Zatím nikdo nezkopíroval';
+        });
       }).catch(function () { /* pocitadlo neni dulezite */ });
     }
     TG.toast(
@@ -133,6 +137,17 @@
       ok ? 'success' : 'error'
     );
     return ok;
+  };
+
+  // Viditelny odznak s poctem zkopirovani (karty, dlazdice nahore).
+  TG.copiesBadge = function (n) { return '↓ ' + n; };
+  TG.makeCopiesBadge = function (item) {
+    const el = document.createElement('span');
+    el.className = 'copies-badge';
+    el.dataset.copiesBadge = String(item.id);
+    el.textContent = TG.copiesBadge(item.copy_count || 0);
+    el.title = TG.copiesText(item.copy_count || 0) || 'Zatím nikdo nezkopíroval';
+    return el;
   };
 
   TG.copiesText = function (n) {

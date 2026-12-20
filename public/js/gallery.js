@@ -250,8 +250,12 @@
     stars.className = 'card-stars';
     stars.dataset.starsFor = String(item.id);
     TG.setDiamonds(stars, item.star_count);
+    const stats = document.createElement('span');
+    stats.className = 'card-stats';
+    stats.appendChild(TG.makeCopiesBadge(item));
+    stats.appendChild(stars);
     titleRow.appendChild(title);
-    titleRow.appendChild(stars);
+    titleRow.appendChild(stats);
 
     const actions = document.createElement('div');
     actions.className = 'card-actions';
@@ -260,7 +264,6 @@
     body.appendChild(titleRow);
     body.appendChild(makeAuthor(item));
     if ((item.tags || []).length) body.appendChild(makeTags(item));
-    body.appendChild(makeCopies(item));
     actions.appendChild(makeFavButton(item));
     body.appendChild(actions);
     card.appendChild(body);
@@ -643,6 +646,7 @@
     open.appendChild(canvas);
     const caption = element('figcaption', 'tile-caption');
     caption.appendChild(element('span', 'tile-title', item.title));
+    caption.appendChild(TG.makeCopiesBadge(item));
     caption.appendChild(button('tile-copy', 'Kopírovat', function () { TG.copyCode(item); }));
     figure.appendChild(open);
     figure.appendChild(caption);
