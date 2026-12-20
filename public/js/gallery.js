@@ -470,9 +470,60 @@
 
   let detailList = [];
 
+  // Nahodny rezim (z dlazdic nahore): dalsi klavesnice se losuje ze vsech a ukazka sama strida klepani a tah.
+  let detailRandom = null;
+  let autoTimer = 0;
+  const TAP_PHASE_MS = 6300, SWIPE_PHASE_MS = 6400;
+
   function openDetail(item, list) {
-    if (!detailDialog || !detailContent) return;
+    detailRandom = null;
     detailList = list && list.indexOf(item) >= 0 ? list : [item];
+    showDetail(item);
+  }
+
+  function openRandom(item) {
+    detailRandom = { history: [], auto: true };
+    detailList = allRandom.length ? allRandom : [item];
+    showDetail(item);
+  }
+
+  function pickRandom() {
+    const current = detailDialog._item;
+    const seen = detailRandom.history.concat(current);
+    let fresh = detailList.filter(function (it) { return seen.indexOf(it) < 0; });
+    if (!fresh.length) {
+      detailRandom.history = [];
+      fresh = detailList.filter(function (it) { return it !== current; });
+    }
+    return fresh.length ? fresh[Math.floor(Math.random() * fresh.length)] : null;
+  }
+
+  function setPhase(phase) {
+    const squares = detailContent.querySelectorAll('.kb-side canvas');
+    squares.forEach(function (c, i) {
+      c.classList.toggle('is-live', phase === (i === 0 ? 'tap' : 'swipe'));
+      c.classList.toggle('is-idle', phase !== (i === 0 ? 'tap' : 'swipe'));
+    });
+  }
+
+  function clearAuto() {
+    clearTimeout(autoTimer);
+    autoTimer = 0;
+  }
+
+  function runAuto() {
+    clearAuto();
+    if (!detailRandom || !detailRandom.auto || !detailDialog.open) return;
+    setPhase('tap');
+    autoTimer = setTimeout(function () {
+      setPhase('swipe');
+      autoTimer = setTimeout(function () { stepDetail(1); }, SWIPE_PHASE_MS);
+    }, TAP_PHASE_MS);
+  }
+
+  function showDetail(item) {
+    if (!detailDialog || !detailContent) return;
+    clearAuto();
     detailDialog._item = item;
     detailContent.innerHTML = '';
     if (detailPlayer) detailPlayer.stop();
@@ -542,7 +593,25 @@
     }
 
     const at = detailList.indexOf(item);
-    if (detailList.length > 1) {
+    if (detailRandom && detailList.length > 1) {
+      const nav = element('div', 'detail-nav');
+      const prev = button('btn btn-small', '‹', function () { stepDetail(-1); });
+      prev.setAttribute('aria-label', 'Předchozí klávesnice');
+      prev.disabled = !detailRandom.history.length;
+      const next = button('btn btn-small', '›', function () { stepDetail(1); });
+      next.setAttribute('aria-label', 'Další náhodná klávesnice');
+      const auto = button('btn btn-small', detailRandom.auto ? '⏸ Automaticky' : '▶ Automaticky', function () {
+        detailRandom.auto = !detailRandom.auto;
+        auto.textContent = detailRandom.auto ? '⏸ Automaticky' : '▶ Automaticky';
+        if (detailRandom.auto) runAuto();
+        else { clearAuto(); setPhase(''); }
+      });
+      auto.setAttribute('aria-pressed', String(detailRandom.auto));
+      nav.appendChild(prev);
+      nav.appendChild(auto);
+      nav.appendChild(next);
+      detailContent.appendChild(nav);
+    } else if (detailList.length > 1) {
       const nav = element('div', 'detail-nav');
       const prev = button('btn btn-small', '‹', function () { stepDetail(-1); });
       prev.setAttribute('aria-label', 'Předchozí klávesnice');
@@ -560,9 +629,21 @@
     if (!detailDialog.open) detailDialog.showModal();
     detailDialog.scrollTop = 0;
     if (canvas) detailPlayer = window.TK.play(canvas, item.style);
+    runAuto();
   }
 
   function stepDetail(delta) {
+    if (detailRandom) {
+      let target;
+      if (delta < 0) {
+        target = detailRandom.history.pop();
+      } else {
+        target = pickRandom();
+        if (target) detailRandom.history.push(detailDialog._item);
+      }
+      if (target) showDetail(target);
+      return;
+    }
     const at = detailList.indexOf(detailDialog._item) + delta;
     if (at < 0 || at >= detailList.length) return;
     openDetail(detailList[at], detailList);
@@ -574,6 +655,15 @@
     if (/^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName)) return;
     if (event.key === 'ArrowLeft') { event.preventDefault(); stepDetail(-1); }
     if (event.key === 'ArrowRight') { event.preventDefault(); stepDetail(1); }
+  });
+  // Kdyz si ctenar neco prohlizi nebo kopiruje, automaticke prepinani se zastavi.
+  if (detailContent) detailContent.addEventListener('pointerdown', function (event) {
+    if (!detailRandom || !detailRandom.auto || !event.target.closest('.detail-body, .detail-media > .btn')) return;
+    detailRandom.auto = false;
+    clearAuto();
+    setPhase('');
+    const toggle = detailContent.querySelector('.detail-nav .btn[aria-pressed]');
+    if (toggle) { toggle.textContent = '▶ Automaticky'; toggle.setAttribute('aria-pressed', 'false'); }
   });
   if (detailContent) {
     let touch = null;
@@ -592,6 +682,7 @@
   }
 
   if (detailDialog) detailDialog.addEventListener('close', function () {
+    clearAuto();
     if (detailPlayer) detailPlayer.stop();
     detailPlayer = null;
     startShowcase();
@@ -633,6 +724,7 @@
   const TILES = 6;
   const ROTATE_MS = 4000;
   const MOVE_MS = 800;
+  let allRandom = [];   // vsechny klavesnice z nahodne zasoby, mezi nimi se losuje v detailu
   let pool = [];        // fronta klavesnic, ktere cekaji na navrat nahoru
   let rotateTimer = 0;
   const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -640,7 +732,7 @@
   function makeTile(item, offset) {
     state.items.set(item.id, item);
     const figure = element('figure', 'tile');
-    const open = button('tile-open', '', function () { openDetail(item, tiles.map(function (t) { return t.item; })); });
+    const open = button('tile-open', '', function () { openRandom(item); });
     open.setAttribute('aria-label', item.title + ', otevřít detail');
     const canvas = element('canvas', 'kb-canvas');
     open.appendChild(canvas);
@@ -665,6 +757,7 @@
     showcase.innerHTML = '';
     tiles = items.slice(0, TILES).map(function (item, index) { return makeTile(item, index * 1400); });
     pool = items.slice(TILES);
+    allRandom = items.slice();
     tiles.forEach(function (tile) {
       showcase.appendChild(tile.figure);
       watchTile(tile);

@@ -303,3 +303,8 @@ textarea.short { min-height: 80px; font-family: inherit; font-size: 15px; word-b
   color: #fff; font-size: 15px; font-weight: 700; white-space: nowrap;
 }
 .tile-caption .copies-badge { flex: none; margin-left: auto; margin-right: 6px; }
+
+/* Automaticke strideni ukazek v nahodnem detailu */
+.kb-side canvas { transition: opacity .4s, box-shadow .4s; }
+.kb-side canvas.is-idle { opacity: .35; }
+.kb-side canvas.is-live { box-shadow: 0 0 0 2px var(--accent, #4d8fff); }

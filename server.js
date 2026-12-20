@@ -708,7 +708,7 @@ app.get('/api/keyboards/random', function (req, res) {
   const userId = req.user ? req.user.id : -1;
   const rows = db.prepare(
     'SELECT k.*, u.nickname, ' + FLAG_COLUMNS + ' ' +
-    'FROM keyboards k JOIN users u ON u.id = k.user_id WHERE k.style_json IS NOT NULL ORDER BY RANDOM() LIMIT 60'
+    'FROM keyboards k JOIN users u ON u.id = k.user_id WHERE k.style_json IS NOT NULL ORDER BY RANDOM() LIMIT 200'
   ).all(userId, userId, userId);
   res.set('Cache-Control', 'no-store');
   res.json({ items: rows.map(mapKeyboard) });
