@@ -159,14 +159,25 @@
     const data = samplesFor(m, path, swipe);
     if (s.trail_extra !== 'off') {
       const fade = t < end ? 1 : clamp(1 - (t - end) / PASSED_FADE);
+      let seq = 0;
       if (fade > 0) data.passed.forEach(function (hit, i) {
-        if (hit.first <= tNow) at(i).trace = fade;
+        if (hit.first <= tNow) { at(i).trace = fade; at(i).passSeq = seq; }
+        seq++;
       });
     }
     motion(m, data, tNow, swipe, at);
     const after = t - end;
-    if (after < 0) return fx;
+    if (after < 0 || s.swipe_glow === false) return fx;
     const stops = path.stops;
+    // Barva a poradi klaves po tahu (swipeGlowCol): duha, nebo dve barvy stridane po pismenech / sloupcich.
+    const byOrder = s.glow_style === 'neon' || s.glow_style === 'flip';
+    stops.forEach(function (stop, n) {
+      const k = m.L.keys[stop.i], width = m.W || TK.WIDTH, x = (k.vx + k.vw / 2) / width;
+      const odd = (byOrder ? n : Math.floor(x * 10)) % 2 === 1;
+      at(stop.i).odd = odd;
+      if (s.glow_color === 'rainbow') at(stop.i).doneColor = TK.rainbow(byOrder ? n / Math.max(1, stops.length - 1) : x);
+      else if (s.color2_done !== 'grad' && odd && TK.col(s.glow_color2, null)) at(stop.i).doneColor = TK.col(s.glow_color2);
+    });
     // Casovani jako v aplikaci: Postupne (BLINK_*), Vyplneni (FILL_*), Pixelious, Otoceni a Text.
     if (s.glow_style === 'neon') {
       const hold = (stops.length - 1) * 280 + 520 + 400;
@@ -192,8 +203,12 @@
         else at(stop.i).fill = { p: p, a: a, side: (stop.i * 7 + 1) % 4 };
       });
     } else if (s.glow_style === 'flip') {
-      const glow = TK.col(s.glow_color, m.th.accent);
       stops.forEach(function (stop, n) {
+        const f = n / Math.max(1, stops.length - 1);
+        let glow = at(stop.i).doneColor || TK.col(s.glow_color, m.th.accent);
+        if (s.color2_done === 'grad' && s.glow_color !== 'rainbow' && s.glow_color2) {
+          glow = s.glow_color2 === 'rainbow' ? TK.rainbow(f) : TK.mix(glow, TK.col(s.glow_color2, glow), f);
+        }
         const target = (rand(stop.i, n, 1) < 0.5 ? 1 : -1) * (90 + rand(stop.i, n, 2) * 90);
         const up = Math.abs(target) / 10 * 30, dt = after - n * 110;
         if (dt < 0 || dt >= up * 2 + 250) return;
@@ -212,19 +227,12 @@
 
   /* -------------------------------------------------------------- ocas */
 
+  // Barva useku ocasu (trailSeg): f 0..1 od konce k prstu, x poloha pro duhu.
   function colors(m) {
-    const first = TK.col(m.s.trail_color, m.th.accent);
-    const raw = m.s.trail_color2;
-    return function (f) {
-      if (raw === 'rainbow') {
-        const h = 280 * (1 - clamp(f));
-        const part = function (n) {
-          const k = (n + h / 60) % 6;
-          return 255 * (1 - 0.85 * Math.max(0, Math.min(k, 4 - k, 1)));
-        };
-        return [part(5), part(3), part(1)];
-      }
-      const second = TK.col(raw, null);
+    const raw = m.s.trail_color2, width = m.W || TK.WIDTH;
+    return function (f, x) {
+      const first = m.s.trail_color === 'rainbow' ? TK.rainbow((x || 0) / width) : TK.col(m.s.trail_color, m.th.accent);
+      const second = raw === 'rainbow' ? TK.rainbow(1 - clamp(f)) : TK.col(raw, null);
       return second ? TK.mix(second, first, clamp(f)) : first;
     };
   }
@@ -297,7 +305,7 @@
       for (let i = first; i < count; i++) {
         const f = (i - first + 1) / Math.max(1, count - first);
         const x = i === first ? v.tail.x : list[i].x, y = i === first ? v.tail.y : list[i].y;
-        ctx.fillStyle = TK.css(color(f), 230 * f / 255);
+        ctx.fillStyle = TK.css(color(f, x), 230 * f / 255);
         ctx.fillRect(x - size / 2, y - size / 2, size, size);
       }
     } else if (style === 'dashed') {
@@ -305,7 +313,7 @@
       for (let i = first + 1; i < count; i++) {
         const f = (i - first) / span, x = list[i].x, y = list[i].y;
         if (i % 3 === 0) {
-          ctx.strokeStyle = TK.css(color(f), 200 * f / 255);
+          ctx.strokeStyle = TK.css(color(f, x), 200 * f / 255);
           line(ctx, px, py, x, y);
         }
         px = x;
@@ -318,13 +326,13 @@
     } else {
       for (let i = first + 1; i < count; i++) {
         const f = (i - first) / span, x = list[i].x, y = list[i].y;
-        ctx.strokeStyle = TK.css(color(f), 200 * f / 255);
+        ctx.strokeStyle = TK.css(color(f, x), 200 * f / 255);
         ctx.lineWidth = (1.5 + 5 * f) * (w / 4);
         line(ctx, px, py, x, y);
         px = x;
         py = y;
       }
-      ctx.fillStyle = TK.css(color(1));
+      ctx.fillStyle = TK.css(color(1, head.x));
       dot(ctx, head.x, head.y, 4.5 * (w / 4));
     }
     ctx.restore();
@@ -359,7 +367,7 @@
           const off = amp * flat * Math.sin((before + next) / wave * 2 * Math.PI);
           const ox = bx - dy / length * off, oy = by + dx / length * off;
           const f = clamp(next / Math.max(1, total));
-          ctx.strokeStyle = TK.css(color(f), (70 + 160 * f) / 255);
+          ctx.strokeStyle = TK.css(color(f, ox), (70 + 160 * f) / 255);
           line(ctx, outX, outY, ox, oy);
           outX = ox;
           outY = oy;
@@ -372,9 +380,9 @@
       px = x;
       py = y;
     }
-    ctx.strokeStyle = TK.css(color(1), 230 / 255);
+    ctx.strokeStyle = TK.css(color(1, px), 230 / 255);
     line(ctx, outX, outY, px, py);
-    ctx.fillStyle = TK.css(color(1));
+    ctx.fillStyle = TK.css(color(1, px));
     dot(ctx, px, py, (7 + w * 0.8) * 2 / 3);
   }
 
@@ -421,7 +429,13 @@
   /* ----------------------------------------------------- cara "Kresleni" */
 
   function drawnStroke(ctx, m, points) {
-    ctx.strokeStyle = TK.css(TK.col(m.s.trace_key_color, m.th.accent));
+    if (m.s.trace_key_color === 'rainbow') {
+      const g = ctx.createLinearGradient(0, 0, m.W || TK.WIDTH, 0);
+      for (let i = 0; i <= 15; i++) g.addColorStop(i / 15, TK.css(TK.rainbow(i / 15)));
+      ctx.strokeStyle = g;
+    } else {
+      ctx.strokeStyle = TK.css(TK.col(m.s.trace_key_color, m.th.accent));
+    }
     ctx.lineWidth = 1.5 + m.s.trail_width_dp * 1.1;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
@@ -506,7 +520,8 @@
     const center = half * 2 >= width ? width / 2 : Math.min(width - half, Math.max(half, width * at));
     const landY = Math.max(m.L.bar / 2, (Number(s.word_y) || 0) * m.L.height);
     const flash = TK.luminance(color) > 0.6 ? [255, 45, 85] : [255, 230, 0];
-    const own = TK.col(s.done_char_outline_color, null) || (s.char_outline ? TK.col(s.char_outline_color, m.th.accent) : null);
+    const own = TK.col(s.passed_char_outline_color, null) || (s.char_outline ? TK.col(s.char_outline_color, m.th.accent) : null);
+    const rainbowOwn = !s.passed_char_outline_color && s.char_outline && s.char_outline_color === 'rainbow';
     ctx.font = TK.fontCss(s, s.label_weight, size);
     ctx.lineJoin = 'round';
     ctx.lineWidth = size * 0.14;
@@ -518,8 +533,15 @@
       const tx = center + (to - center) * scale;
       const px = k.vx + k.vw / 2 + (tx - k.vx - k.vw / 2) * e;
       const py = k.y + k.h / 2 + (landY - k.y - k.h / 2) * e;
-      ctx.strokeStyle = own ? TK.css(own, alpha) : TK.css([0, 0, 0], 0.6 * alpha);
-      ctx.fillStyle = TK.css(TK.mix(TK.mix(color, color2, i / word.length), flash, pop), alpha);
+      const f = word.length > 1 ? i / (word.length - 1) : 0;
+      let body = color;
+      if (s.glow_color === 'rainbow') body = TK.rainbow(f);
+      else if (s.glow_color2) {
+        const other = s.glow_color2 === 'rainbow' ? TK.rainbow(f) : color2;
+        body = s.color2_done === 'grad' ? TK.mix(color, other, f) : i % 2 ? other : color;
+      }
+      ctx.strokeStyle = own ? TK.css(rainbowOwn ? TK.rainbow(f) : own, alpha) : TK.css([0, 0, 0], 0.6 * alpha);
+      ctx.fillStyle = TK.css(TK.mix(body, flash, pop), alpha);
       ctx.strokeText(c, px, py);
       ctx.fillText(c, px, py);
     });
@@ -533,13 +555,14 @@
     const begin = timing ? timing.start : START, swipe = timing ? timing.swipe : SWIPE;
     const tNow = t - begin;
     if (tNow < 0) return;
-    const color = (s.trail_style !== 'fire' && TK.col(s.trail_color, null)) || m.th.accent;
+    const solid = (s.trail_style !== 'fire' && TK.col(s.trail_color, null)) || m.th.accent;
     samplesFor(m, path, swipe).passed.forEach(function (hit, i) {
       const q = (tNow - hit.first) / 450;
       const tl = q / 0.6;
       if (q < 0 || tl <= 0 || tl >= 1) return;
       const k = m.L.keys[i];
       const x = k.vx + m.L.padX, y = k.y + m.L.padY, w = k.vw - m.L.padX * 2, h = k.h - m.L.padY * 2;
+      const color = s.trail_color === 'rainbow' && s.trail_style !== 'fire' ? TK.rainbow((x + w / 2) / (m.W || TK.WIDTH)) : solid;
       const max = Math.hypot(w, h) * 0.8, radius = tl * max, band = 0.2 * max;
       const alpha = Math.min(1, (1 - tl) * (1 - tl) * 1.4);
       const g = ctx.createRadialGradient(x + w / 2, y + h / 2, Math.max(0, radius - band), x + w / 2, y + h / 2, radius + band);
@@ -569,7 +592,8 @@
       const e = 1 - (1 - q) * (1 - q);
       const x = p.x + Math.cos(angle) * reach * e, y = p.y + Math.sin(angle) * reach * e + 26 * q * q;
       const r = (1 + 2.4 * rand(i, 5, 4)) * (1 - 0.7 * q);
-      let color = TK.mix(c1, c2, (i * 0.37) % 1);
+      const from = s.trail_color === 'rainbow' && s.trail_style !== 'fire' ? TK.rainbow(p.x / (m.W || TK.WIDTH)) : c1;
+      let color = TK.mix(from, c2, (i * 0.37) % 1);
       if (i % 4 === 0) color = TK.mix(color, [255, 255, 255], 0.6);
       const alpha = 1 - q * q;
       ctx.fillStyle = TK.css(color, alpha / 2);

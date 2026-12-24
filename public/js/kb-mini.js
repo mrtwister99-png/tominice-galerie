@@ -27,16 +27,39 @@
       return { kind: 'char', c: c, x: x, y: y, w: KEY_W, h: KEY_H, vx: x, vw: KEY_W, digit: false, odd: i % 2 === 1, code: c.toLowerCase().codePointAt(0), hint: '' };
     });
     return {
-      s: s, th: m.th, W: SIDE, word: WORD,
+      s: s, th: m.th, W: SIDE, word: WORD, rb: m.rb,
       L: { keys: keys, rowH: KEY_H, unit: KEY_W, bar: BAR, height: SIDE, rowTops: [BAR], padX: s.key_gap_dp / 2, padY: Math.min(s.row_gap_dp / 2, 4) }
     };
   }
 
-  function wordBar(ctx, m, text, done) {
+  // Barva i-teho pismene uspesneho slova: stejne barvy jako po tahu v aplikaci.
+  function successColor(s, i, n) {
+    const f = n > 1 ? i / (n - 1) : 0;
+    const text = s.glow_style !== 'ghost' && s.passed_text_color;
+    const first = text ? s.passed_text_color : s.glow_color;
+    const other = text ? s.passed_text_color2 : s.glow_color2;
+    if (first === 'rainbow') return TK.rainbow(f);
+    const one = TK.col(first, TK.col(s.accent_color, [0, 128, 255]));
+    const two = other === 'rainbow' ? TK.rainbow(f) : TK.col(other, null);
+    if (!two) return one;
+    return s.color2_done === 'grad' ? TK.mix(one, two, f) : i % 2 ? two : one;
+  }
+
+  function wordBar(ctx, m, text, done, success) {
     if (!text) return;
     ctx.font = (done ? '700 ' : '500 ') + '14px Roboto, "Segoe UI", system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
+    if (success && m.s.swipe_glow !== false) {
+      let x = SIDE / 2 - ctx.measureText(text).width / 2;
+      ctx.textAlign = 'left';
+      text.split('').forEach(function (c, i) {
+        ctx.fillStyle = TK.css(successColor(m.s, i, text.length));
+        ctx.fillText(c, x, BAR / 2 + 1);
+        x += ctx.measureText(c).width;
+      });
+      return;
+    }
     ctx.fillStyle = TK.css(done ? m.th.barAccent : m.th.barText);
     ctx.fillText(text, SIDE / 2, BAR / 2 + 1);
   }
@@ -45,7 +68,6 @@
 
   // Casy a vzorce odpovidaji aplikaci: TapEffects.kt, KeyboardDrawKey.kt, TapGlitch.kt, TapCut.kt, TapPaint.kt.
   const WHITE = [255, 255, 255];
-  const RAINBOW = ['#FF3B30', '#FF9500', '#FFCC00', '#34C759', '#32ADE6', '#007AFF', '#AF52DE'];
   const PAINTS = ['#0080FF', '#FF5100', '#6A02E8', '#22C55E', '#FFD60A', '#EC4899'];
   const PRESS_HOLD = 170;
 
@@ -57,7 +79,7 @@
   function overshoot(q) { const x = clamp(q) - 1; return 1 + 2.70158 * x * x * x + 1.70158 * x * x; }
   function textOn(c) { return TK.luminance(c) > 0.6 ? [21, 21, 26] : WHITE; }
   function unit(c) { return [c[0] / 255, c[1] / 255, c[2] / 255]; }
-  function rainbow(t) { return TK.col(RAINBOW[Math.floor(t * RAINBOW.length) % RAINBOW.length]); }
+  function rainbow(t) { return TK.rainbow(t); }
 
   function box(ctx, x, y, w, h, r) {
     r = Math.max(0, Math.min(r, w / 2, h / 2));
@@ -96,12 +118,15 @@
   }
 
   // Zmeny samotne klavesy (vypln, znak, meritko) podle efektu; `age` = cas od klepnuti.
-  function tapKey(m, i, age, effect) {
+  function tapKey(base, i, age, effect) {
+    const k0 = base.L.keys[i];
+    const m = TK.local(base, k0.x + k0.w / 2);
     const s = m.s;
     const press = age < PRESS_HOLD ? Math.min(1, age / 80) : Math.pow(1 - Math.min(1, (age - PRESS_HOLD) / 140), 2);
-    const e = { scale: 1 - 0.04 * press };
+    const e = { scale: 1 - 0.04 * press, seq: i };
     // Barvy znaku a obrysu po klepnuti drzi 2,5 s a zhasnou.
-    if (s.tap_text_color || s.outline_tap_color) e.tap = age < 2500 ? 1 : clamp(1 - (age - 2500) / 400);
+    if (s.tap_text_color || s.outline_tap_color || s.tap_text_color2 || s.outline_tap_color2 ||
+      s.tap_char_outline_color || s.tap_hint_color) e.tap = age < 2500 ? 1 : clamp(1 - (age - 2500) / 400);
 
     let neon = 0, color = null, paint = null;
     if (effect === 'neon' || (effect === 'none' && s.tap_key_color)) {
@@ -267,7 +292,8 @@
   }
 
   // Co se kresli pres klavesy: Glitch, Duch, Vybuch a pulky Rezu.
-  function tapOver(ctx, m, k, i, age, effect, e) {
+  function tapOver(ctx, base, k, i, age, effect, e) {
+    const m = TK.local(base, k.x + k.w / 2);
     const s = m.s;
     const hw = k.w / 2 - m.L.padX, hh = k.h / 2 - m.L.padY;
     const cx = k.x + k.w / 2, cy = k.y + k.h / 2;
@@ -332,7 +358,7 @@
       // Bublina s pismenem nad prave stisknutou klavesou.
       if (s.key_popup && age < 220) {
         const bx = k.x + k.w / 2, by = k.y - 10;
-        const bg = TK.col(s.popup_color, TK.mix(m.th.key, [128, 128, 128], 0.35));
+        const bg = TK.col(TK.local(m, bx).s.popup_color, TK.mix(m.th.key, [128, 128, 128], 0.35));
         ctx.fillStyle = TK.css(bg);
         ctx.beginPath();
         ctx.arc(bx, Math.max(13, by), 13, 0, Math.PI * 2);
@@ -356,7 +382,9 @@
       const head = ease((t - START) / SWIPE) * path.length;
       if (after >= 0) text = WORD.toLowerCase();
       else if (t > START) text = WORD.slice(0, path.stops.filter(function (p) { return p.d <= head + 0.5; }).length);
-      wordBar(ctx, m, text, after >= 0);
+      // U stylu Text leti slovo pres radek; dokud tam je, maly napis se neukazuje.
+      if (m.s.glow_style === 'ghost' && m.s.swipe_glow !== false && after >= 0 && after < 1530) text = '';
+      wordBar(ctx, m, text, after >= 0, after >= 0);
     });
   }
 

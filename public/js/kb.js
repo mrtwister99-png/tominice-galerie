@@ -9,7 +9,16 @@
 (function () {
   const TK = window.TK = {};
   const W = 393;
-  const RAINBOW = ['#FF3B30', '#FF9500', '#FFCC00', '#34C759', '#32ADE6', '#007AFF', '#AF52DE'];
+  // Stejne odstiny jako Theme.RAINBOW_COLORS v aplikaci.
+  const RAINBOW = ['#FF3B30', '#FF9500', '#FFCC00', '#FFF700', '#D1FF03', '#00FF77', '#34C759', '#74B8A0',
+    '#00FFF2', '#32ADE6', '#007AFF', '#AF52DE', '#E0C3C3', '#FCFCFC', '#787878', '#2B2B2B'];
+  // Druha barva "duha" mimo prechod: aplikace bere zastupnou zelenou.
+  const RAINBOW_GREEN = '#34C759';
+  // Prvni barvy, ktere pri hodnote "rainbow" dostanou odstin podle vodorovne polohy klavesy (readRainbow).
+  const RAINBOW_KEYS = ['accent_color', 'outline_color', 'digit_key_color', 'digit_text_color', 'digit_outline_color',
+    'neon_color', 'tap_key_color', 'tap_text_color', 'outline_tap_color', 'trace_key_color', 'trace_outline_color',
+    'trace_text_color', 'outline_passed_color', 'passed_text_color', 'hint_color', 'tap_hint_color', 'trace_hint_color',
+    'passed_hint_color', 'char_outline_color', 'digit_char_outline_color', 'popup_color'];
   const SYSTEM_FONT = 'Roboto, "Segoe UI", system-ui, sans-serif';
 
   const DEFAULTS = {
@@ -38,7 +47,17 @@
   }
   function mix(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
   function lum(c) { return (0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]) / 255; }
-  function col(value, fallback) { return rgb(value) || fallback || null; }
+  function col(value, fallback) { return rgb(value === 'rainbow' ? RAINBOW[0] : value) || fallback || null; }
+  // Barva duhy v miste f (0..1): prechod mezi sousednimi odstiny.
+  function rainbow(f) {
+    const x = Math.min(1, Math.max(0, f)) * (RAINBOW.length - 1);
+    const i = Math.min(RAINBOW.length - 2, Math.floor(x));
+    return mix(rgb(RAINBOW[i]), rgb(RAINBOW[i + 1]), x - i);
+  }
+  function hex(c) {
+    return '#' + c.map(function (v) { return Math.round(v).toString(16).padStart(2, '0'); }).join('');
+  }
+  function second(value) { return value === 'rainbow' ? rgb(RAINBOW_GREEN) : rgb(value); }
   function contrast(a, b) {
     function rel(c) {
       const l = c.map(function (v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
@@ -50,7 +69,7 @@
   const WHITE = [255, 255, 255], BLACK = [0, 0, 0], INK = [17, 17, 19];
 
   function theme(s) {
-    let bg = col(s.custom_background, INK), text = col(s.custom_text, [244, 244, 245]), key = null, special = null;
+    let bg = rgb(s.custom_background) || INK, text = col(s.custom_text, [244, 244, 245]), key = null, special = null;
     if (s.theme === 'light') { bg = rgb('#E6E8EC'); key = WHITE; text = rgb('#15151A'); special = rgb('#CBCFD8'); }
     else if (s.theme === 'oled_black') { bg = BLACK; key = rgb('#17171A'); text = rgb('#F5F5F7'); special = rgb('#0D0D0F'); }
     else if (s.theme === 'dark') { bg = rgb('#101012'); key = rgb('#2A2A30'); text = rgb('#F5F5F7'); special = rgb('#1C1C21'); }
@@ -200,8 +219,19 @@
 
   TK.model = function (raw) {
     const s = normalize(raw);
-    return { s: s, th: theme(s), L: layout(s) };
+    const rb = RAINBOW_KEYS.concat(s.theme === 'custom' ? ['custom_key', 'custom_text'] : [])
+      .filter(function (key) { return s[key] === 'rainbow'; });
+    return { s: s, th: theme(s), L: layout(s), rb: rb };
   };
+
+  // Model pro klavesu se stredem cx: "duha" se nahradi odstinem podle polohy.
+  function local(m, cx) {
+    if (!m.rb || !m.rb.length) return m;
+    const c = hex(rainbow(cx / (m.W || W)));
+    const s = Object.assign({}, m.s);
+    m.rb.forEach(function (key) { s[key] = c; });
+    return { s: s, th: theme(s), L: m.L, W: m.W, word: m.word };
+  }
 
   TK.load = function (m) {
     return Promise.all([loadFont(fontFile(m.s.key_font, m.s.label_weight)), loadFont(fontFile(m.s.key_font, m.s.digit_weight))]);
@@ -334,7 +364,8 @@
   }
 
   // `overlay` kresli pres plochu klavesy, ale pod znak (cara "Kresleni").
-  function drawKey(ctx, m, k, e, overlay) {
+  function drawKey(ctx, base_, k, e, overlay) {
+    const m = local(base_, k.vx + k.vw / 2);
     const s = m.s, th = m.th, L = m.L;
     const cx = k.vx + k.vw / 2;
     const cy = k.y + k.h / 2;
@@ -345,6 +376,7 @@
     const isChar = k.kind === 'char';
     const special = !isChar && k.kind !== 'space';
     const digitOwn = k.digit && (s.digit_key_color || s.digit_key_color2);
+    const restNext = s.color2_rest === 'next';
     const filled = !!(s.custom_key || s.theme !== 'custom' || digitOwn ||
       (s.key_color2 && (isChar || k.kind === 'space')) || k.kind === 'enter');
     const lift = -(e.shift || 0) * k.h;
@@ -368,7 +400,7 @@
         if (digitOwn) second = s.digit_key_color2;
         else if (!special) second = s.key_color2;
       }
-      const alternate = s.color2_rest === 'next';
+      const alternate = restNext;
       if (second && alternate && k.odd && second !== 'rainbow') base = col(second, base);
       if (s.key_shadow) {
         roundRect(ctx, cx - hw, cy - hh + 1.5, hw * 2, hh * 2, r);
@@ -382,31 +414,44 @@
     }
 
     // Projeta klavesa a zvyrazneni po tahu.
-    const traceColor = col(s.trace_key_color, th.accent);
-    const doneColor = col(s.glow_color, th.accent);
+    const doneColor = e.doneColor || col(s.glow_color, th.accent);
     const trace = e.trace || 0;
+    // Kolik je klavesa prave v animaci uspesneho slova.
+    const success = Math.min(1, Math.max(e.done || 0, e.fill ? e.fill.p * e.fill.a : 0, e.pixels ? e.pixels.p * e.pixels.a : 0));
+    const doneGrad = s.color2_done === 'grad';
+    const glow2 = s.glow_color === 'rainbow' || !s.glow_color2 ? null :
+      s.glow_color2 === 'rainbow' ? rainbow(cx / (m.W || W)) : col(s.glow_color2, null);
+    // Dve barvy stavu: bez prechodu se stridaji po klavesach (passAlt / succPick).
+    const swipeGrad = s.color2_swipe === 'grad';
+    const passOdd = !swipeGrad && (e.passSeq || 0) % 2 === 1;
+    const tapOdd = s.color2_tap === 'next' && (e.seq || 0) % 2 === 1;
+    function pick(first, other, odd) { return odd && other ? second(other) : first; }
     const drawing = s.trail_extra === 'draw';
     if (trace > 0 && !drawing) {
-      const own = col(s.trace_key_color, null);
-      const second = own && s.color2_swipe === 'grad' ? s.trace_key_color2 : '';
+      const own = col(s.trace_key_color, s.trace_key_color2 ? mix(th.key, th.accent, 0.55) : null);
+      const other = own && swipeGrad ? s.trace_key_color2 : '';
+      const solid = own ? pick(own, s.trace_key_color2, passOdd) : th.accent;
       roundRect(ctx, cx - hw, cy - hh, hw * 2, hh * 2, r);
       ctx.save();
       ctx.globalAlpha = (own ? 1 : 0.55) * trace;
-      ctx.fillStyle = second ? grad(ctx, cx, cy, hw, hh, s.trace_key_grad_dir, own, second) : css(traceColor);
+      ctx.fillStyle = other ? grad(ctx, cx, cy, hw, hh, s.trace_key_grad_dir, own, other) : css(solid);
       ctx.fill();
       ctx.restore();
     }
     if (e.done > 0) {
       roundRect(ctx, cx - hw, cy - hh, hw * 2, hh * 2, r);
-      ctx.fillStyle = css(doneColor, (e.doneFill === undefined ? 0.5 : e.doneFill) * e.done);
+      ctx.save();
+      ctx.globalAlpha = (e.doneFill === undefined ? 0.5 : e.doneFill) * e.done;
+      ctx.fillStyle = doneGrad && glow2 ? grad(ctx, cx, cy, hw, hh, s.done_key_grad_dir, doneColor, hex(glow2)) : css(doneColor);
       ctx.fill();
+      ctx.restore();
     }
     if (e.fill || e.pixels || e.paint) {
       ctx.save();
       roundRect(ctx, cx - hw, cy - hh, hw * 2, hh * 2, r);
       ctx.clip();
-      if (e.fill) sideFill(ctx, cx - hw, cy - hh, hw * 2, hh * 2, e.fill, doneColor, col(s.glow_color2, doneColor));
-      if (e.pixels) pixelFill(ctx, cx - hw, cy - hh, hw * 2, hh * 2, e.pixels, doneColor, col(s.glow_color2, null));
+      if (e.fill) sideFill(ctx, cx - hw, cy - hh, hw * 2, hh * 2, e.fill, doneColor, doneGrad && glow2 ? glow2 : doneColor);
+      if (e.pixels) pixelFill(ctx, cx - hw, cy - hh, hw * 2, hh * 2, e.pixels, doneColor, glow2);
       if (e.paint) paintFill(ctx, cx - hw, cy - hh, hw * 2, hh * 2, e.paint);
       ctx.restore();
     }
@@ -430,13 +475,20 @@
       oc = col(s.outline_color, s.outline_color2 ? mix(th.bg, th.text, 0.2) : null);
       oc2 = s.outline_color2;
     }
-    const traceOutline = col(s.trace_outline_color, null);
-    if (!special && trace > 0 && traceOutline) {
-      oc = oc ? mix(oc, traceOutline, trace) : traceOutline;
-      oc2 = trace > 0.5 ? s.trace_outline_color2 : oc2;
+    if (restNext && k.odd && oc && oc2) oc = second(k.digit && s.digit_outline_color2 ? s.digit_outline_color2 : oc2) || oc;
+    if (restNext) oc2 = '';
+    // Stavy obrysu v poradi aplikace: stopa, klepnuti, uspesne slovo.
+    const soft = mix(th.bg, th.text, 0.2);
+    function state(first, other, amount, grads, odd) {
+      const one = col(first, other ? soft : null);
+      if (special || amount <= 0 || !one) return;
+      const color = pick(one, grads ? '' : other, odd);
+      oc = oc ? mix(oc, color, amount) : color;
+      oc2 = grads && amount > 0.5 ? other : '';
     }
-    if (e.done > 0.5 && s.outline_passed_color) { oc = col(s.outline_passed_color, oc); oc2 = s.outline_passed_color2; }
-    if (e.tap > 0.4 && s.outline_tap_color) { oc = col(s.outline_tap_color, oc); oc2 = s.outline_tap_color2; }
+    state(s.trace_outline_color, s.trace_outline_color2, trace, swipeGrad, passOdd);
+    state(s.outline_tap_color, s.outline_tap_color2, e.tap > 0.4 ? 1 : 0, s.color2_tap !== 'next', tapOdd);
+    state(s.outline_passed_color, s.outline_passed_color2, success, doneGrad, !!e.odd);
     if (oc) {
       const w = Math.min(6, Math.max(1, Number(s.outline_width_dp) || 2));
       roundRect(ctx, cx - hw + w / 2, cy - hh + w / 2, hw * 2 - w, hh * 2 - w, r - w / 2);
@@ -447,15 +499,35 @@
 
     let fg = k.digit && s.digit_text_color ? col(s.digit_text_color, th.text) : th.text;
     if (k.kind === 'enter') fg = th.onAccent;
+    if (restNext && k.odd && isChar) {
+      const other = k.digit ? s.digit_text_color2 : s.text_color2;
+      if (other && other !== 'rainbow') fg = col(other, fg);
+    }
+    // Druha barva znaku jako prechod (zaklad, stopa, klepnuti, uspesne slovo).
+    let textGrad = '', textDir = k.digit ? s.digit_text_grad_dir : s.text_grad_dir;
+    if (!restNext) textGrad = k.digit ? s.digit_text_color2 : s.text_color2;
+    function textState(first, other, amount, grads, odd, dir) {
+      const one = col(first, other ? th.text : null);
+      if (amount <= 0 || !one) return;
+      fg = mix(fg, pick(one, grads ? '' : other, odd), Math.min(1, amount));
+      if (amount > 0.3) { textGrad = grads ? other : ''; textDir = dir; }
+    }
     if (trace > 0) {
       if (!drawing) fg = mix(fg, th.onAccent, 0.55 * trace);
-      const traceText = col(s.trace_text_color, null);
-      if (traceText) fg = mix(fg, traceText, trace);
+      if (trace > 0.5) textGrad = '';
+      textState(s.trace_text_color, s.trace_text_color2, trace, swipeGrad, passOdd, s.trace_text_grad_dir);
     }
-    const success = Math.max(e.done || 0, e.fill ? e.fill.p * e.fill.a : 0, e.pixels ? e.pixels.p * e.pixels.a : 0);
-    if (success > 0) fg = mix(fg, col(s.passed_text_color, lum(doneColor) > 0.55 ? INK : WHITE), Math.min(1, success));
-    if (e.textColor) fg = e.textColor;
-    if (e.tap > 0.4) fg = col(s.tap_text_color, e.tapFill ? (lum(e.tapColor) > 0.55 ? INK : WHITE) : fg);
+    if (success > 0) {
+      fg = mix(fg, lum(doneColor) > 0.6 ? INK : WHITE, success);
+      if (success > 0.3) textGrad = '';
+      textState(s.passed_text_color, s.passed_text_color2, success, doneGrad, !!e.odd, s.done_text_grad_dir);
+    }
+    if (e.textColor) { fg = e.textColor; textGrad = ''; }
+    if (e.tap > 0.4) {
+      fg = col(s.tap_text_color, e.tapFill ? (lum(e.tapColor) > 0.55 ? INK : WHITE) : fg);
+      if (s.tap_text_color) textGrad = '';
+      textState(s.tap_text_color, s.tap_text_color2, 1, s.color2_tap !== 'next', tapOdd, s.tap_text_grad_dir);
+    }
 
     if (e.over) e.over(ctx, area);
 
@@ -476,17 +548,22 @@
       const at = lockOf(s.label_locks, k.code, s.key_label_x, s.key_label_y);
       const tx = cx + (at[0] - 0.5) * 2 * Math.max(0, hw - size * 0.3 - 2);
       const ty = cy + (at[1] - 0.5) * 2 * Math.max(0, hh - size * 0.36 - 2);
-      const second = k.digit ? s.digit_text_color2 : s.text_color2;
-      ctx.fillStyle = second && !(trace > 0.5) && !(e.done > 0.3) ?
-        grad(ctx, tx, ty, size * 0.45, size * 0.4, k.digit ? s.digit_text_grad_dir : s.text_grad_dir, fg, second) : css(fg);
+      ctx.fillStyle = textGrad ? grad(ctx, tx, ty, size * 0.45, size * 0.4, textDir, fg, textGrad) : css(fg);
       ctx.save();
       if (e.labelAlpha !== undefined) ctx.globalAlpha *= e.labelAlpha;
       if (e.labelScale !== undefined) { ctx.translate(tx, ty); ctx.scale(e.labelScale, e.labelScale); ctx.translate(-tx, -ty); }
       if (e.rot) { ctx.translate(tx, ty); ctx.rotate(e.rot); ctx.translate(-tx, -ty); }
       const y = baseline(ctx, ty);
-      const outlined = k.digit ? s.digit_char_outline : s.char_outline;
-      if (outlined) {
-        ctx.strokeStyle = css(col(k.digit ? s.digit_char_outline_color : s.char_outline_color, oc || th.accent));
+      // Obrys znaku: zaklad a barvy stavu (CharOutline.color), posledni vyhrava.
+      const own = k.digit && s.digit_char_outline;
+      let edge = own || s.char_outline ? col(own ? s.digit_char_outline_color || s.char_outline_color : s.char_outline_color, oc || th.accent) : null;
+      [[k.digit && s.tap_digit_char_outline_color || s.tap_char_outline_color, e.tap || 0],
+        [s.trace_char_outline_color, trace], [s.passed_char_outline_color, success]].forEach(function (state) {
+        const color = col(state[0], null);
+        if (color && state[1] > 0) edge = edge ? mix(edge, color, Math.min(1, state[1])) : color;
+      });
+      if (edge) {
+        ctx.strokeStyle = css(edge);
         ctx.lineWidth = 2.5;
         ctx.lineJoin = 'round';
         ctx.strokeText(k.c, tx, y);
@@ -508,7 +585,8 @@
     ctx.restore();
   }
 
-  function drawHint(ctx, m, k, e) {
+  function drawHint(ctx, base_, k, e) {
+    const m = local(base_, k.vx + k.vw / 2);
     const s = m.s, th = m.th, L = m.L;
     const cx = k.vx + k.vw / 2, cy = k.y + k.h / 2 - (e.shift || 0) * k.h;
     const hw = k.vw / 2 - L.padX, hh = k.h / 2 - L.padY;
@@ -523,7 +601,13 @@
     ctx.font = fontCss(s, s.label_weight, 8.7 * s.hint_percent / 100);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
-    ctx.fillStyle = css(col(s.hint_color, th.hint));
+    let color = col(s.hint_color, th.hint);
+    const success = Math.max(e.done || 0, e.fill ? e.fill.p * e.fill.a : 0, e.pixels ? e.pixels.p * e.pixels.a : 0);
+    [[s.tap_hint_color, e.tap || 0], [s.trace_hint_color, e.trace || 0], [s.passed_hint_color, success]].forEach(function (state) {
+      const own = col(state[0], null);
+      if (own && state[1] > 0) color = mix(color, own, Math.min(1, state[1]));
+    });
+    ctx.fillStyle = css(color);
     ctx.fillText(k.hint, x, y);
   }
 
@@ -531,7 +615,7 @@
 
   TK.draw = function (ctx, m, fx, overlay) {
     const s = m.s, th = m.th, L = m.L, width = m.W || W;
-    const second = s.background_color2;
+    const second = s.background_color2 || (s.theme === 'custom' && s.custom_background === 'rainbow' ? 'rainbow' : '');
     ctx.fillStyle = second ? grad(ctx, width / 2, L.height / 2, width / 2, L.height / 2, s.bg_grad_dir, th.bg, second) : css(th.bg);
     ctx.fillRect(0, 0, width, L.height);
     if (s.show_number_row && s.number_divider) {
@@ -575,6 +659,8 @@
   TK.mix = mix;
   TK.luminance = lum;
   TK.col = col;
+  TK.rainbow = rainbow;
+  TK.local = local;
   TK.fontCss = fontCss;
   TK.WIDTH = W;
 
