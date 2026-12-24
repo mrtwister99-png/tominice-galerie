@@ -22,4 +22,4 @@ Server běží na `http://localhost:3000`. Nasazení na telefon: [README-HOMEDRO
 ## Písma
 
 Licence písem použitých v náhledech: [public/fonts/LICENSES.txt](public/fonts/LICENSES.txt).
-Písma Matcha Block a Super Bopstar web neobsahuje, náhled je nahradí systémovým.
+Písma Matcha Block, Super Bopstar, Abrakadaboom, Eazy Chat, Showclick a This Cafe web neobsahuje, náhled je nahradí systémovým.

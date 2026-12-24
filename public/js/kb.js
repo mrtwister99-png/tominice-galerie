@@ -106,7 +106,7 @@
   /* ----------------------------------------------------------------- pisma */
 
   const OXANIUM = { 200: 'ExtraLight', 300: 'Light', 400: 'Regular', 500: 'Medium', 600: 'SemiBold', 700: 'Bold', 800: 'ExtraBold' };
-  const SINGLE = { 'Chango.ttf': 'Chango', 'youregone.ttf': 'youregone', 'vectroid.ttf': 'vectroid', 'Gameplay.ttf': 'Gameplay' };
+  const SINGLE = { 'Chango.ttf': 'Chango', 'youregone.ttf': 'youregone', 'vectroid.ttf': 'vectroid', 'Gameplay.ttf': 'Gameplay', 'Black Ops One.ttf': 'BlackOpsOne', 'Bungee.ttf': 'Bungee' };
   const fontCache = new Map();
 
   function fontFile(name, weight) {
