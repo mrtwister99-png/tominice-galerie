@@ -1,6 +1,6 @@
 'use strict';
 
-/* TOMOVNICE GALLERY – homepage and user page: random tiles, grid, diamonds, pagination, detail */
+/* TOMOVNICE GALLERY – homepage and user page: hero, random tiles, grid, stars, pagination, detail */
 
 (function () {
   const TG = window.TG;
@@ -13,6 +13,8 @@
     scope: '',
     q: '',
     tone: '', layout: '', numrow: '', tap: '', tag: '',
+    navNew: false,
+    navCreators: false,
     pageList: [],
     items: new Map(),
     totalPages: 1,
@@ -31,6 +33,10 @@
   const filterBadge = document.getElementById('filter-badge');
   const filtersReset = document.getElementById('filters-reset');
   const FILTERS = ['tone', 'layout', 'numrow', 'tap', 'tag'];
+  // Jen tyhle jsou schovane v panelu "Filtry"; efekt a stitek maji vlastni pilulky.
+  const PANEL = ['tone', 'layout', 'numrow'];
+  const tagPills = document.getElementById('tag-pills');
+  const tapPills = document.getElementById('tap-pills');
   const countEl = document.getElementById('gallery-count');
   const userPage = document.getElementById('user-page');
   const detailDialog = document.getElementById('detail-dialog');
@@ -48,6 +54,11 @@
     state.scope = ['mine', 'fav', 'follow'].indexOf(scope) >= 0 ? scope : '';
     state.q = (params.get('q') || '').trim().slice(0, 40);
   }
+  state.navNew = params.get('sort') === 'new';
+  // Kotva se po nacteni obsahu zopakuje, sekce se mezitim posunou.
+  const startHash = location.hash;
+  // Sbirka z adresy pocka na prihlaseni.
+  let wantedScope = state.scope;
   FILTERS.forEach(function (key) { state[key] = params.get(key) || ''; });
   if (userPage) {
     state.autor = (params.get('jmeno') || '').trim().slice(0, 20);
@@ -57,30 +68,38 @@
     return;
   }
   function markSort() {
-    if (!sortSelect) return;
-    sortSelect.querySelectorAll('button').forEach(function (btn) {
-      btn.setAttribute('aria-pressed', String(btn.dataset.sort === state.sort));
+    if (sortSelect) sortSelect.value = state.sort;
+  }
+
+  function markNav() {
+    if (userPage) return;
+    TG.setNav(state.navCreators ? 'creators' : state.scope === 'fav' ? 'fav' :
+      state.sort === 'copies' ? 'trend' : state.sort === 'new' && state.navNew ? 'new' : 'explore');
+  }
+
+  // Hodnoty z adresy, ktere nezname, se zahodi.
+  function markPills(box, value) {
+    if (!box) return;
+    box.querySelectorAll('button').forEach(function (btn) {
+      btn.setAttribute('aria-pressed', String(btn.dataset.value === value));
     });
   }
   markSort();
 
   // Hodnoty filtru do ovladacich prvku; neplatna hodnota z adresy se zahodi.
   function syncControls() {
-    FILTERS.forEach(function (key) {
-      if (key === 'tag') {
-        if (!TG.TAGS[state.tag]) state.tag = '';
-        return;
-      }
+    if (!TG.TAGS[state.tag]) state.tag = '';
+    if (!TG.EFFECTS[state.tap]) state.tap = '';
+    markPills(tagPills, state.tag);
+    markPills(tapPills, state.tap);
+    PANEL.forEach(function (key) {
       const select = document.getElementById('f-' + key);
       if (!select) return;
       select.value = state[key];
       if (select.value !== state[key]) { state[key] = ''; select.value = ''; }
     });
-    document.querySelectorAll('#f-tags .tag-chip').forEach(function (chip) {
-      chip.setAttribute('aria-pressed', String(chip.dataset.tag === state.tag));
-    });
     if (searchInput && searchInput.value !== state.q) searchInput.value = state.q;
-    const count = FILTERS.filter(function (key) { return state[key] !== ''; }).length;
+    const count = PANEL.filter(function (key) { return state[key] !== ''; }).length;
     if (filterBadge) {
       filterBadge.hidden = !count;
       filterBadge.textContent = String(count);
@@ -105,10 +124,6 @@
     });
   }
 
-  function hasFilters() {
-    return !!(state.q || state.scope || FILTERS.some(function (key) { return state[key] !== ''; }));
-  }
-
   function syncUrl() {
     const next = new URLSearchParams();
     if (state.sort !== 'new') next.set('sort', state.sort);
@@ -127,22 +142,43 @@
 
   /* --------------------------------------------------------------- helpers */
 
+  // Stejna klavesnice ze vsech seznamu je jeden objekt, aby hvezdicka a srdicko sedely vsude.
+  function canon(item) {
+    const old = state.items.get(item.id);
+    if (old) return Object.assign(old, item);
+    state.items.set(item.id, item);
+    return item;
+  }
+
   function isMine(item) {
     const me = TG.current();
     return !!(me && me.id === item.user_id);
   }
 
   function starLabel(item) {
-    return item.starred ? 'Diamant dán' : 'Dát diamant';
+    return item.starred ? 'Hvězdička dána' : 'Dát hvězdičku';
   }
 
-  function makeStarButton(item) {
+  // Na karte je v tlacitku jen pocet, popis je pro ctecky a napovedu.
+  function paintStarButton(btn, item) {
+    btn.classList.toggle('is-starred', !!item.starred);
+    if (btn.dataset.compact) {
+      TG.setStars(btn, item.star_count);
+      btn.setAttribute('aria-label', starLabel(item) + ' (hvězdiček: ' + item.star_count + ')');
+      btn.setAttribute('aria-pressed', String(!!item.starred));
+    } else {
+      TG.setStars(btn, starLabel(item));
+    }
+  }
+
+  function makeStarButton(item, compact) {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'btn btn-star' + (item.starred ? ' is-starred' : '');
+    btn.className = 'btn btn-star' + (compact ? ' btn-compact' : '');
     btn.dataset.starBtn = String(item.id);
-    TG.setDiamonds(btn, starLabel(item));
-    btn.title = isMine(item) ? 'Vlastní klávesnici nemůžeš hodnotit.' : 'Kliknutím přidáš nebo odebereš diamant.';
+    if (compact) btn.dataset.compact = '1';
+    paintStarButton(btn, item);
+    btn.title = isMine(item) ? 'Vlastní klávesnici nemůžeš hodnotit.' : 'Kliknutím přidáš nebo odebereš hvězdičku.';
     btn.disabled = isMine(item);
     btn.addEventListener('click', function (event) {
       event.stopPropagation();
@@ -167,12 +203,24 @@
     return item.favorited ? '♥ Uloženo' : '♡ Uložit';
   }
 
-  function makeFavButton(item) {
+  function paintFavButton(btn, favorited) {
+    btn.classList.toggle('is-fav', favorited);
+    if (btn.dataset.compact) {
+      btn.textContent = favorited ? '♥' : '♡';
+      btn.setAttribute('aria-label', favorited ? 'Uloženo v oblíbených' : 'Uložit do oblíbených');
+      btn.setAttribute('aria-pressed', String(favorited));
+    } else {
+      btn.textContent = favLabel({ favorited: favorited });
+    }
+  }
+
+  function makeFavButton(item, compact) {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'btn btn-fav' + (item.favorited ? ' is-fav' : '');
+    btn.className = 'btn btn-fav' + (compact ? ' btn-compact' : '');
     btn.dataset.favBtn = String(item.id);
-    btn.textContent = favLabel(item);
+    if (compact) btn.dataset.compact = '1';
+    paintFavButton(btn, !!item.favorited);
     btn.title = 'Uložit do oblíbených (vidíš je jen ty)';
     btn.addEventListener('click', function (event) {
       event.stopPropagation();
@@ -186,7 +234,7 @@
     const list = element('div', 'card-tags');
     (item.tags || []).forEach(function (key) {
       if (!TG.TAGS[key]) return;
-      const chip = button('tag-chip small', TG.TAGS[key], function (event) {
+      const chip = button('tag-chip small', '#' + TG.TAGS[key], function (event) {
         event.stopPropagation();
         setTag(key);
       });
@@ -208,23 +256,6 @@
     return media;
   }
 
-  function makeAuthor(item) {
-    const p = document.createElement('p');
-    p.className = 'card-author';
-    p.textContent = 'Autor: ';
-    const link = document.createElement('a');
-    link.href = userUrl(item.nickname);
-    link.className = 'author-link';
-    link.textContent = '@' + item.nickname;
-    link.addEventListener('click', function (event) {
-      event.stopPropagation();
-    });
-    const b = document.createElement('b');
-    b.appendChild(link);
-    p.appendChild(b);
-    return p;
-  }
-
   function buildCard(item) {
     const card = document.createElement('article');
     card.className = 'card';
@@ -234,38 +265,18 @@
     card.setAttribute('aria-label', item.title + ' od @' + item.nickname + ', otevřít detail');
 
     card.appendChild(makeMedia(item));
-    const copy = makeCopyButton(item);
-    copy.classList.add('btn-wide');
-    card.appendChild(copy);
 
-    const body = document.createElement('div');
-    body.className = 'card-body';
-
-    const titleRow = document.createElement('div');
-    titleRow.className = 'card-title-row';
-    const title = document.createElement('h3');
-    title.className = 'card-title';
-    title.textContent = item.title;
-    const stars = document.createElement('span');
-    stars.className = 'card-stars';
-    stars.dataset.starsFor = String(item.id);
-    TG.setDiamonds(stars, item.star_count);
-    const stats = document.createElement('span');
-    stats.className = 'card-stats';
-    stats.appendChild(TG.makeCopiesBadge(item));
-    stats.appendChild(stars);
-    titleRow.appendChild(title);
-    titleRow.appendChild(stats);
-
-    const actions = document.createElement('div');
-    actions.className = 'card-actions';
-    actions.appendChild(makeStarButton(item));
-
-    body.appendChild(titleRow);
-    body.appendChild(makeAuthor(item));
+    const body = element('div', 'card-body');
+    body.appendChild(TG.cardHead(item, userUrl(item.nickname)));
     if ((item.tags || []).length) body.appendChild(makeTags(item));
-    actions.appendChild(makeFavButton(item));
-    body.appendChild(actions);
+
+    const foot = element('div', 'card-foot');
+    foot.appendChild(makeStarButton(item, true));
+    foot.appendChild(makeFavButton(item, true));
+    const copies = TG.makeCopiesBadge(item);
+    foot.appendChild(copies);
+    foot.appendChild(makeCopyButton(item));
+    body.appendChild(foot);
     card.appendChild(body);
 
     function open() { openDetail(item, state.pageList); }
@@ -283,9 +294,8 @@
 
   function renderInto(container, items) {
     container.innerHTML = '';
-    state.pageList = items;
-    items.forEach(function (item) {
-      state.items.set(item.id, item);
+    state.pageList = items.map(canon);
+    state.pageList.forEach(function (item) {
       container.appendChild(buildCard(item));
     });
   }
@@ -294,7 +304,7 @@
 
   const starBusy = new Set();
 
-  // Diamant se zmeni hned; kdyz server odmitne, vrati se zpet.
+  // Hvezdicka se zmeni hned; kdyz server odmitne, vrati se zpet.
   async function toggleStar(item, btn) {
     const me = await TG.needLogin('Pro hodnocení se přihlas.');
     if (!me) return;
@@ -345,8 +355,7 @@
     if (item) item.favorited = favorited;
     if (detailDialog && detailDialog._item && detailDialog._item.id === id) detailDialog._item.favorited = favorited;
     document.querySelectorAll('[data-fav-btn="' + id + '"]').forEach(function (btn) {
-      btn.classList.toggle('is-fav', favorited);
-      btn.textContent = favLabel({ favorited: favorited });
+      paintFavButton(btn, favorited);
     });
   }
 
@@ -406,8 +415,7 @@
     syncControls();
     syncUrl();
     loadGallery();
-    const target = document.getElementById('galerie');
-    if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    scrollToSection('galerie');
   }
 
   function applyStar(id, count, starred, pop) {
@@ -417,11 +425,10 @@
       item.starred = starred;
     }
     document.querySelectorAll('[data-stars-for="' + id + '"]').forEach(function (el) {
-      TG.setDiamonds(el, count);
+      TG.setStars(el, count);
     });
     document.querySelectorAll('[data-star-btn="' + id + '"]').forEach(function (btn) {
-      btn.classList.toggle('is-starred', !!starred);
-      TG.setDiamonds(btn, starLabel({ starred: starred }));
+      paintStarButton(btn, { starred: starred, star_count: count });
       if (pop && starred) {
         btn.classList.remove('pop');
         void btn.offsetWidth;
@@ -437,9 +444,9 @@
   /* ------------------------------------------------------------- detail */
 
   const TRAILS = { line: 'Čára', dashed: 'Čárkovaná', fire: 'Oheň', pixel: 'Pixelová', wavy: 'Vlnitá' };
-  const TAPS = { neon: 'Neon', glitch: 'Glitch', paint: 'Barvy', ghost: 'Duch', orbit: 'Obvod', pop: 'Výbuch', cut: 'Řez', plasma: 'Plazma' };
   const ANIMS = { neon: 'Neon', paint: 'Výplň', ghost: 'Text', flip: 'Otočení písmen', pixel: 'Pixelious' };
   let detailPlayer = null;
+  let tryout = null;
 
   function element(tag, className, text) {
     const el = document.createElement(tag);
@@ -455,17 +462,86 @@
     return btn;
   }
 
-  function chips(style) {
+  // "Co design obsahuje": dvojice nazev a hodnota.
+  function contents(style) {
     const s = window.TK.model(style).s;
-    const list = element('ul', 'chips');
+    const list = element('dl', 'facts');
     [
-      'Písmo: ' + window.TK.fontName(s),
-      'Efekt po kliknutí: ' + (s.key_glow === false ? 'vypnutý' : TAPS[s.tap_effect || 'neon'] || 'Neon'),
-      'Stopa: ' + (s.swipe_trail ? TRAILS[s.trail_style] || s.trail_style : 'vypnutá'),
-      'Úspěšné slovo: ' + (s.swipe_glow === false ? 'bez animace' : ANIMS[s.glow_style] || s.glow_style),
-      'Řada číslic: ' + (s.show_number_row ? 'ano' : 'ne')
-    ].forEach(function (text) { list.appendChild(element('li', '', text)); });
+      ['Písmo', window.TK.fontName(s)],
+      ['Efekt po kliknutí', s.key_glow === false ? 'vypnutý' : TG.effectName(style)],
+      ['Stopa', s.swipe_trail ? TRAILS[s.trail_style] || s.trail_style : 'vypnutá'],
+      ['Úspěšné slovo', s.swipe_glow === false ? 'bez animace' : ANIMS[s.glow_style] || s.glow_style],
+      ['Řada číslic', s.show_number_row ? 'ano' : 'ne'],
+      ['Rozložení', String(s.layout || 'qwertz').toUpperCase()]
+    ].forEach(function (pair) {
+      const row = element('div', 'fact');
+      row.appendChild(element('dt', '', pair[0]));
+      row.appendChild(element('dd', '', String(pair[1])));
+      list.appendChild(row);
+    });
     return list;
+  }
+
+  function toHex(c) {
+    return '#' + c.map(function (v) { return ('0' + Math.round(v).toString(16)).slice(-2); }).join('').toUpperCase();
+  }
+
+  // "Paleta barev": vzorek a hex; duha ma vlastni vzorek.
+  function palette(style) {
+    const model = window.TK.model(style);
+    const s = model.s, th = model.th;
+    const custom = s.theme === 'custom';
+    const list = element('ul', 'palette');
+    function add(name, color, isRainbow) {
+      const li = element('li', '');
+      const sample = element('span', 'swatch' + (isRainbow ? ' rainbow' : ''));
+      sample.setAttribute('aria-hidden', 'true');
+      if (!isRainbow) sample.style.background = toHex(color);
+      li.appendChild(sample);
+      li.appendChild(element('span', 'swatch-name', name));
+      li.appendChild(element('span', 'swatch-hex', isRainbow ? 'Duha' : toHex(color)));
+      list.appendChild(li);
+    }
+    add('Pozadí', th.bg, custom && s.custom_background === 'rainbow');
+    add('Klávesy', th.key, custom && s.custom_key === 'rainbow');
+    add('Text', th.text, custom && s.custom_text === 'rainbow');
+    add('Akcent', th.accent, s.accent_color === 'rainbow');
+    if (s.swipe_trail && s.trail_style !== 'fire') {
+      add('Stopa', window.TK.col(s.trail_color, th.accent), s.trail_color === 'rainbow');
+    }
+    if (s.swipe_glow !== false) {
+      add('Úspěšné slovo', window.TK.col(s.glow_color, th.accent), s.glow_color === 'rainbow');
+    }
+    return list;
+  }
+
+  // Textove pole a klikaci klavesnice pod nim.
+  function makeTryout(style) {
+    const box = element('div', 'try');
+    box.appendChild(element('h3', 'label', 'Vyzkoušej si psaní'));
+    const field = element('textarea', 'short');
+    field.maxLength = 280;
+    field.placeholder = 'Klepej na klávesy níže…';
+    field.setAttribute('aria-label', 'Zkušební text');
+    box.appendChild(field);
+    const canvas = element('canvas', 'kb-canvas try-canvas');
+    canvas.setAttribute('role', 'img');
+    canvas.setAttribute('aria-label', 'Klávesnice na zkoušku klepání');
+    box.appendChild(canvas);
+    box.appendChild(element('p', 'form-note', 'Ukázka klepání v barvách vzhledu. Psaní tahem ani efekty aplikace tady nezkoušíš.'));
+    tryout = window.TK.tryout(canvas, style, function (key) {
+      if (key === '\b') field.value = Array.from(field.value).slice(0, -1).join('');
+      else if (field.value.length + key.length <= 280) field.value += key;
+      field.scrollTop = field.scrollHeight;
+    });
+    // Kdo zkousi psat, tomu ukazka neodskoci jinam.
+    box.addEventListener('focusin', stopAuto);
+    return box;
+  }
+
+  function stopTryout() {
+    if (tryout) tryout.stop();
+    tryout = null;
   }
 
   let detailList = [];
@@ -528,6 +604,7 @@
     detailContent.innerHTML = '';
     if (detailPlayer) detailPlayer.stop();
     detailPlayer = null;
+    stopTryout();
     stopShowcase();
 
     const accent = item.style && /^#[0-9a-f]{6}$/i.test(item.style.accent_color || '') ? item.style.accent_color : '';
@@ -545,22 +622,31 @@
     }
 
     const body = element('div', 'detail-body');
-    body.appendChild(element('h2', '', item.title));
+
+    const head = element('div', 'detail-head');
+    head.appendChild(TG.avatar(item.nickname, 'avatar-big'));
+    const who = element('div', 'card-who');
+    who.appendChild(element('h2', '', item.title));
+    const meta = element('p', 'card-author', 'od ');
+    const author = element('a', 'author-link', '@' + item.nickname);
+    author.href = userUrl(item.nickname);
+    meta.appendChild(author);
+    meta.appendChild(document.createTextNode(' · ' + TG.relativeDate(item.created_at)));
+    meta.title = 'Přidáno ' + TG.formatDate(item.created_at);
+    who.appendChild(meta);
+    head.appendChild(who);
+    body.appendChild(head);
+
     if (item.description) body.appendChild(element('p', 'detail-desc', item.description));
     if ((item.tags || []).length) body.appendChild(makeTags(item));
 
-    const meta = element('p', 'meta', 'od ');
-    const author = element('a', '', '@' + item.nickname);
-    author.href = userUrl(item.nickname);
-    author.className = 'author-link';
-    meta.appendChild(author);
-    meta.appendChild(document.createTextNode(' · přidáno ' + TG.formatDate(item.created_at) + ' · '));
+    const stats = element('div', 'detail-stats');
     const stars = element('span', 'card-stars');
-    TG.setDiamonds(stars, item.star_count);
+    TG.setStars(stars, item.star_count);
     stars.dataset.starsFor = String(item.id);
-    meta.appendChild(stars);
-    body.appendChild(meta);
-    body.appendChild(makeCopies(item));
+    stats.appendChild(stars);
+    stats.appendChild(makeCopies(item));
+    body.appendChild(stats);
 
     const copy = makeCopyButton(item);
     copy.classList.add('btn-wide');
@@ -574,7 +660,16 @@
     body.appendChild(actions);
 
     if (item.style) {
-      body.appendChild(chips(item.style));
+      const columns = element('div', 'detail-columns');
+      const left = element('div', '');
+      left.appendChild(element('h3', 'label', 'Co design obsahuje'));
+      left.appendChild(contents(item.style));
+      const right = element('div', '');
+      right.appendChild(element('h3', 'label', 'Paleta barev'));
+      right.appendChild(palette(item.style));
+      columns.appendChild(left);
+      columns.appendChild(right);
+      body.appendChild(columns);
       if (!window.TK.fontAvailable(window.TK.model(item.style).s)) {
         body.appendChild(element('p', 'form-note', 'Písmo tohoto vzhledu je v náhledu nahrazené systémovým.'));
       }
@@ -592,6 +687,8 @@
       body.appendChild(img);
     }
 
+    if (item.style && window.TK.tryout) body.appendChild(makeTryout(item.style));
+
     const at = detailList.indexOf(item);
     if (detailRandom && detailList.length > 1) {
       const nav = element('div', 'detail-nav');
@@ -603,6 +700,7 @@
       const auto = button('btn btn-small', detailRandom.auto ? '⏸ Automaticky' : '▶ Automaticky', function () {
         detailRandom.auto = !detailRandom.auto;
         auto.textContent = detailRandom.auto ? '⏸ Automaticky' : '▶ Automaticky';
+        auto.setAttribute('aria-pressed', String(detailRandom.auto));
         if (detailRandom.auto) runAuto();
         else { clearAuto(); setPhase(''); }
       });
@@ -656,20 +754,23 @@
     if (event.key === 'ArrowLeft') { event.preventDefault(); stepDetail(-1); }
     if (event.key === 'ArrowRight') { event.preventDefault(); stepDetail(1); }
   });
-  // Kdyz si ctenar neco prohlizi nebo kopiruje, automaticke prepinani se zastavi.
-  if (detailContent) detailContent.addEventListener('pointerdown', function (event) {
-    if (!detailRandom || !detailRandom.auto || !event.target.closest('.detail-body, .detail-media > .btn')) return;
+  function stopAuto() {
+    if (!detailRandom || !detailRandom.auto) return;
     detailRandom.auto = false;
     clearAuto();
     setPhase('');
     const toggle = detailContent.querySelector('.detail-nav .btn[aria-pressed]');
     if (toggle) { toggle.textContent = '▶ Automaticky'; toggle.setAttribute('aria-pressed', 'false'); }
+  }
+  // Kdyz si ctenar neco prohlizi, zkousi psat nebo kopiruje, automaticke prepinani se zastavi.
+  if (detailContent) detailContent.addEventListener('pointerdown', function (event) {
+    if (event.target.closest('.detail-body, .detail-media > .btn')) stopAuto();
   });
   if (detailContent) {
     let touch = null;
     detailContent.addEventListener('touchstart', function (event) {
       // Na ukazce psani tahem se tahne prstem, tam nelistujeme.
-      if (event.touches.length !== 1 || event.target.closest('canvas, .kb-combo')) { touch = null; return; }
+      if (event.touches.length !== 1 || event.target.closest('canvas, .kb-combo, .try')) { touch = null; return; }
       touch = { x: event.touches[0].clientX, y: event.touches[0].clientY };
     }, { passive: true });
     detailContent.addEventListener('touchend', function (event) {
@@ -685,6 +786,7 @@
     clearAuto();
     if (detailPlayer) detailPlayer.stop();
     detailPlayer = null;
+    stopTryout();
     startShowcase();
   });
 
@@ -692,9 +794,11 @@
 
   // Kazda dlazdice prehrava psani tahem; bezi jen ty, ktere jsou na obrazovce.
   let tiles = [];
+  let week = null;   // ukazka "Klavesnice tydne" nahore; stejna pravidla jako u dlazdic
   const watcher = window.IntersectionObserver ? new IntersectionObserver(function (entries) {
     entries.forEach(function (entry) {
-      const tile = tiles.find(function (t) { return t.canvas === entry.target; });
+      const tile = week && week.canvas === entry.target ? week :
+        tiles.find(function (t) { return t.canvas === entry.target; });
       if (!tile) return;
       tile.visible = entry.isIntersecting;
       syncTile(tile);
@@ -711,7 +815,7 @@
   }
 
   function stopShowcase() {
-    tiles.forEach(function (tile) {
+    tiles.concat(week ? [week] : []).forEach(function (tile) {
       if (tile.player) tile.player.stop();
       tile.player = null;
     });
@@ -719,6 +823,7 @@
 
   function startShowcase() {
     tiles.forEach(syncTile);
+    if (week) syncTile(week);
   }
 
   const TILES = 6;
@@ -729,8 +834,8 @@
   let rotateTimer = 0;
   const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  function makeTile(item, offset) {
-    state.items.set(item.id, item);
+  function makeTile(source, offset) {
+    const item = canon(source);
     const figure = element('figure', 'tile');
     const open = button('tile-open', '', function () { openRandom(item); });
     open.setAttribute('aria-label', item.title + ', otevřít detail');
@@ -752,12 +857,16 @@
 
   function setupShowcase(items) {
     stopShowcase();
-    if (watcher) watcher.disconnect();
+    if (watcher) {
+      watcher.disconnect();
+      if (week) watcher.observe(week.canvas);
+    }
     clearInterval(rotateTimer);
     showcase.innerHTML = '';
     tiles = items.slice(0, TILES).map(function (item, index) { return makeTile(item, index * 1400); });
     pool = items.slice(TILES);
-    allRandom = items.slice();
+    allRandom = items.map(canon);
+    pool = allRandom.slice(TILES);
     tiles.forEach(function (tile) {
       showcase.appendChild(tile.figure);
       watchTile(tile);
@@ -843,8 +952,7 @@
       else btn.addEventListener('click', function () {
         state.page = page;
         loadGallery();
-        const target = document.getElementById('galerie');
-        if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        scrollToSection('galerie');
       });
       return btn;
     }
@@ -877,8 +985,8 @@
     try {
       const data = await TG.api('/api/users/' + encodeURIComponent(state.autor || '-'));
       title.textContent = '@' + data.nickname;
-      document.getElementById('user-avatar').textContent = data.nickname.slice(0, 1).toUpperCase();
-      TG.setDiamonds(document.getElementById('user-diamonds'), data.totalStars);
+      TG.paintAvatar(document.getElementById('user-avatar'), data.nickname);
+      TG.setStars(document.getElementById('user-stars'), data.totalStars);
       document.getElementById('user-count').textContent = data.keyboardCount;
       document.getElementById('user-followers').textContent = data.followers;
       const follow = document.getElementById('follow-btn');
@@ -957,7 +1065,7 @@
       title.textContent = 'Nic takového jsme nenašli.';
       if (reset) reset.hidden = false;
     } else if (state.scope === 'fav') {
-      title.textContent = 'Zatím nemáš nic v oblíbených. U klávesnice klepni na „♡ Uložit“.';
+      title.textContent = 'Zatím nemáš nic v oblíbených. U klávesnice klepni na srdíčko ♡.';
     } else if (state.scope === 'follow') {
       title.textContent = 'Zatím nikoho nesleduješ nebo sledovaní autoři nic nepřidali. Klepni na „＋ Sledovat“ u autora.';
     } else if (own) {
@@ -1001,6 +1109,7 @@
       if (countEl) countEl.textContent = state.total + ' ' + TG.plural(state.total, 'klávesnice', 'klávesnice', 'klávesnic');
       renderPagination();
       syncUrl();
+      markNav();
     } catch (err) {
       grid.removeAttribute('aria-busy');
       grid.innerHTML = '';
@@ -1013,12 +1122,11 @@
   }
 
   if (sortSelect) {
-    sortSelect.addEventListener('click', function (event) {
-      const btn = event.target.closest('button[data-sort]');
-      if (!btn) return;
-      state.sort = btn.dataset.sort;
+    sortSelect.addEventListener('change', function () {
+      state.sort = sortSelect.value;
+      state.navNew = state.sort === 'new';
+      state.navCreators = false;
       state.page = 1;
-      markSort();
       syncUrl();
       loadGallery();
     });
@@ -1026,9 +1134,15 @@
 
   function reload() {
     state.page = 1;
+    state.navCreators = false;
     syncControls();
     syncUrl();
     loadGallery();
+  }
+
+  function scrollToSection(id) {
+    const target = document.getElementById(id);
+    if (target && !target.hidden) target.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
   }
 
   if (scopeBox) {
@@ -1060,15 +1174,21 @@
     if (select) select.addEventListener('change', function () { state[key] = select.value; reload(); });
   });
 
-  const tagBox = document.getElementById('f-tags');
-  if (tagBox) {
-    Object.keys(TG.TAGS).forEach(function (key) {
-      const chip = button('tag-chip', TG.TAGS[key], function () { state.tag = state.tag === key ? '' : key; reload(); });
-      chip.dataset.tag = key;
-      chip.setAttribute('aria-pressed', 'false');
-      tagBox.appendChild(chip);
+  // Rolovaci pilulky: stitky a efekt po klepnuti.
+  function buildPills(box, key, all, values) {
+    if (!box) return;
+    [['', all]].concat(Object.keys(values).map(function (value) { return [value, values[value]]; })).forEach(function (pair) {
+      const pill = button('pill', pair[1], function () {
+        state[key] = pair[0];
+        reload();
+      });
+      pill.dataset.value = pair[0];
+      pill.setAttribute('aria-pressed', String(pair[0] === ''));
+      box.appendChild(pill);
     });
   }
+  buildPills(tagPills, 'tag', 'Vše', TG.TAGS);
+  buildPills(tapPills, 'tap', 'Všechny efekty', TG.EFFECTS);
 
   function resetFilters() {
     state.q = '';
@@ -1080,18 +1200,167 @@
   const emptyReset = document.getElementById('empty-reset');
   if (emptyReset) emptyReset.addEventListener('click', resetFilters);
 
+  /* ------------------------------------------------- hero, tyden a tvurci */
+
+  function setStat(id, value, one, few, many) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.textContent = value.toLocaleString('cs-CZ');
+    document.getElementById(id + '-label').textContent = TG.plural(value, one, few, many);
+  }
+
+  async function loadStats() {
+    const box = document.getElementById('hero-stats');
+    if (!box) return;
+    try {
+      const data = await TG.api('/api/stats');
+      setStat('stat-keyboards', data.keyboards, 'klávesnice', 'klávesnice', 'klávesnic');
+      setStat('stat-authors', data.authors, 'autor', 'autoři', 'autorů');
+      setStat('stat-copies', data.copies, 'zkopírování', 'zkopírování', 'zkopírování');
+      box.hidden = false;
+    } catch (err) {
+      box.hidden = true;
+    }
+  }
+
+  function dropWeek() {
+    if (!week) return;
+    if (watcher) watcher.unobserve(week.canvas);
+    if (week.player) week.player.stop();
+    week = null;
+  }
+
+  async function loadWeek() {
+    const card = document.getElementById('week-card');
+    if (!card) return;
+    let item = null;
+    try {
+      item = (await TG.api('/api/keyboards/week')).item;
+    } catch (err) { /* bez dat se karta schova */ }
+    dropWeek();
+    card.innerHTML = '';
+    card.hidden = !item || !item.style;
+    card.closest('.hero').classList.toggle('solo', card.hidden);
+    if (card.hidden) return;
+    item = canon(item);
+
+    const top = element('div', 'week-top');
+    top.appendChild(element('span', 'week-badge', 'Klávesnice týdne'));
+    const stars = element('span', 'card-stars');
+    TG.setStars(stars, item.star_count);
+    stars.dataset.starsFor = String(item.id);
+    top.appendChild(stars);
+    card.appendChild(top);
+
+    const canvas = element('canvas', 'kb-canvas');
+    canvas.setAttribute('role', 'img');
+    canvas.setAttribute('aria-label', 'Živá ukázka klávesnice ' + item.title);
+    canvas.style.aspectRatio = window.TK.WIDTH + ' / ' + window.TK.model(item.style).L.height;
+    card.appendChild(canvas);
+
+    const who = element('div', 'card-head');
+    who.appendChild(TG.avatar(item.nickname));
+    const main = element('div', 'card-who');
+    main.appendChild(element('h2', 'week-title', item.title));
+    const by = element('p', 'card-author', 'od ');
+    const author = element('a', 'author-link', '@' + item.nickname);
+    author.href = userUrl(item.nickname);
+    by.appendChild(author);
+    main.appendChild(by);
+    main.appendChild(makeCopies(item));
+    who.appendChild(main);
+    card.appendChild(who);
+
+    const actions = element('div', 'card-actions');
+    actions.appendChild(button('btn', 'Otevřít náhled', function () { openDetail(item, [item]); }));
+    actions.appendChild(makeCopyButton(item));
+    card.appendChild(actions);
+
+    week = { item: item, canvas: canvas, offset: 0, visible: !watcher, player: null };
+    watchTile(week);
+  }
+
+  async function loadCreators() {
+    const section = document.getElementById('tvurci');
+    if (!section) return;
+    const box = document.getElementById('creators');
+    let items = [];
+    try {
+      items = (await TG.api('/api/creators')).items || [];
+    } catch (err) { /* sekce zustane schovana */ }
+    box.innerHTML = '';
+    items.forEach(function (creator, index) {
+      const link = element('a', 'creator');
+      link.href = userUrl(creator.nickname);
+      const top = element('span', 'creator-top');
+      top.appendChild(TG.avatar(creator.nickname, 'avatar-big'));
+      if (index < 3) top.appendChild(element('span', 'creator-rank', '#' + (index + 1)));
+      link.appendChild(top);
+      link.appendChild(element('strong', 'creator-name', '@' + creator.nickname));
+      link.appendChild(element('span', 'meta', creator.keyboardCount + ' ' +
+        TG.plural(creator.keyboardCount, 'klávesnice', 'klávesnice', 'klávesnic') + ' · ' + creator.copies + ' zkopírování'));
+      box.appendChild(link);
+    });
+    section.hidden = !items.length;
+  }
+
+  /* ------------------------------------------------- navigace na titulni */
+
+  document.addEventListener('tg:nav', function (event) {
+    if (userPage) return;
+    const go = event.detail.go;
+    if (go === 'creators') {
+      state.navCreators = true;
+      markNav();
+      scrollToSection('tvurci');
+      return;
+    }
+    state.scope = go === 'fav' ? 'fav' : '';
+    if (go === 'trend') state.sort = 'copies';
+    else if (go !== 'fav') state.sort = 'new';
+    state.navNew = go === 'new';
+    markSort();
+    reload();
+    markNav();
+    scrollToSection('galerie');
+  });
+
+  // Enter v hledani rovnou posune na vysledky.
+  if (searchInput) searchInput.addEventListener('keydown', function (event) {
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+    const value = searchInput.value.trim().slice(0, 40);
+    if (value !== state.q) { state.q = value; reload(); }
+    searchInput.blur();
+    scrollToSection('galerie');
+  });
+
   document.addEventListener('tg:auth', function () {
+    if (wantedScope && TG.current()) {
+      state.scope = wantedScope;
+      wantedScope = '';
+      state.page = 1;
+    }
     loadFeatured();
+    loadWeek();
     loadGallery();
   });
 
   if (userPage) loadUser();
   // Nejdriv zjistime, kdo je prihlaseny (kvuli "Moje" a prazdnemu stavu), pak nacteme galerii.
   showSkeletons();
-  TG.me().then(function () {
+  TG.me().then(function (user) {
+    if (user) wantedScope = '';
+    else if (wantedScope) TG.openAuth('login');
     syncScope();
     syncControls();
-    loadFeatured();
-    loadGallery();
+    markNav();
+    loadStats();
+    Promise.all([loadFeatured(), loadWeek(), loadGallery(), loadCreators()]).then(function () {
+      if (startHash === '#galerie' || startHash === '#tvurci') {
+        if (startHash === '#tvurci') { state.navCreators = true; markNav(); }
+        scrollToSection(startHash.slice(1));
+      }
+    });
   });
 })();

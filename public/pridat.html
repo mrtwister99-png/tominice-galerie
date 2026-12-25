@@ -2,30 +2,46 @@
 <html lang="cs">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Přidat klávesnici – Galerie Tomovnice</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231B1B1F'/%3E%3Cpath d='M18 4 9 18h6l-2 10 10-15h-6z' fill='%230080FF'/%3E%3C/svg%3E">
 <meta name="theme-color" content="#451515">
-<link rel="stylesheet" href="/css/style.css?v=18">
+<link rel="stylesheet" href="/css/style.css?v=21">
 </head>
 <body>
 <header id="site-header"></header>
 
-<main class="container">
+<main class="container narrow">
   <section>
-    <div class="section-head">
-      <div>
-        <h1>Přidat klávesnici</h1>
-        <p class="form-note">Vlož kód z Tomovnice a poděl se o svůj vzhled s ostatními.</p>
-      </div>
-    </div>
+    <h1 class="page-title">Přidat klávesnici</h1>
+    <p class="on-bg">Vlož kód z Tomovnice a poděl se o svůj vzhled s ostatními.</p>
     <div class="account-badge" id="account-badge" hidden>Přispíváš jako <span id="account-nick">@…</span></div>
+    <ol class="stepper" id="stepper" aria-label="Kroky přidání">
+      <li data-step="1" aria-current="step">1 · Kód</li>
+      <li data-step="2">2 · Popis</li>
+      <li data-step="3">3 · Náhled</li>
+    </ol>
   </section>
 
-  <div class="form-shell">
-    <section class="panel">
-      <h2 class="sr-only">Formulář klávesnice</h2>
-      <form id="form-keyboard" class="form" novalidate>
+  <section class="panel">
+    <h2 class="sr-only">Formulář klávesnice</h2>
+    <form id="form-keyboard" class="form" novalidate>
+      <div class="form step" data-step="1">
+        <div class="field">
+          <label for="kb-code">Kód klávesnice</label>
+          <textarea id="kb-code" name="code" maxlength="10000" placeholder="Sem vlož kód z Tomovnice (NICE1-…)" spellcheck="false" required></textarea>
+          <div class="code-meta" id="code-meta"><span>Minimálně 100 znaků</span><span id="code-count">0 znaků</span></div>
+          <button type="button" class="btn btn-small paste-btn" id="kb-paste" hidden>Vložit ze schránky</button>
+        </div>
+        <p class="code-state" id="code-state" role="status"></p>
+        <div id="live-preview"></div>
+        <div>
+          <h3 class="label">Kde kód najdu?</h3>
+          <p class="form-note">V Tomovnici otevři <b>Záloha a obnovení</b>, vytvoř export a zkopíruj dlouhý kód (začíná <code>NICE1-…</code>, starší <code>FAZT1-…</code> a <code>TOMO1-…</code> také projdou).</p>
+        </div>
+      </div>
+
+      <div class="form step" data-step="2" hidden>
         <div class="field">
           <label for="kb-nick">Přezdívka</label>
           <input type="text" id="kb-nick" readonly value="@…" aria-readonly="true">
@@ -49,12 +65,6 @@
         </div>
 
         <div class="field">
-          <label for="kb-code">Kód klávesnice</label>
-          <textarea id="kb-code" name="code" maxlength="10000" placeholder="Sem vlož kód z Tomovnice (NICE1-…)" spellcheck="false" required></textarea>
-          <div class="code-meta" id="code-meta"><span>Minimálně 100 znaků</span><span id="code-count">0 znaků</span></div>
-        </div>
-
-        <div class="field">
           <label for="kb-image">Nahrát obrázek klávesnice (nepovinné)</label>
           <input type="file" id="kb-image" name="image" accept="image/png,image/jpeg">
           <p class="hint">JPG nebo PNG, max 2 MB. Fotka JPG může obsahovat polohu, raději nahraj PNG snímek obrazovky. Nahraj jen samotnou klávesnici, bez zbytku displeje.</p>
@@ -62,24 +72,22 @@
             <img id="file-preview-img" alt="Náhled nahraného obrázku">
           </div>
         </div>
+      </div>
 
-        <p class="form-error" id="form-error" role="alert"></p>
-        <div class="form-actions">
-          <button class="btn btn-primary" type="submit" id="submit-btn" disabled>Odeslat do galerie</button>
-          <a class="btn btn-ghost" href="/">Zrušit</a>
-        </div>
-      </form>
-    </section>
+      <div class="form step" data-step="3" hidden>
+        <p class="form-note">Takhle se karta objeví v galerii. Popis a obrázek lidé uvidí po jejím otevření.</p>
+        <div id="card-preview"></div>
+      </div>
 
-    <aside class="panel sticky">
-      <h2>Živý náhled</h2>
-      <p class="form-note">Náhled se kreslí z vloženého kódu.</p>
-      <p class="code-state" id="code-state" role="status"></p>
-      <div id="live-preview"></div>
-      <h3 class="label">Kde kód najdu?</h3>
-      <p class="form-note">V Tomovnici otevři <b>Záloha a obnovení</b>, vytvoř export a zkopíruj dlouhý kód (začíná <code>NICE1-…</code>, starší <code>FAZT1-…</code> a <code>TOMO1-…</code> také projdou).</p>
-    </aside>
-  </div>
+      <p class="form-error" id="form-error" role="alert"></p>
+      <div class="form-actions">
+        <button class="btn" type="button" id="back-btn" hidden>Zpět</button>
+        <button class="btn btn-primary" type="button" id="next-btn">Pokračovat</button>
+        <button class="btn btn-primary" type="submit" id="submit-btn" hidden>Odeslat do galerie</button>
+        <a class="btn" id="cancel-link" href="/">Zrušit</a>
+      </div>
+    </form>
+  </section>
 </main>
 
 <footer class="site-footer">
@@ -93,7 +101,7 @@
 <script src="/js/kb-swipe.js?v=14" defer></script>
 <script src="/js/kb-fx.js?v=13" defer></script>
 <script src="/js/kb-mini.js?v=14" defer></script>
-<script src="/js/common.js?v=16" defer></script>
-<script src="/js/pridat.js?v=15" defer></script>
+<script src="/js/common.js?v=17" defer></script>
+<script src="/js/pridat.js?v=16" defer></script>
 </body>
 </html>

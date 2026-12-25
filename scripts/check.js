@@ -1,8 +1,13 @@
 'use strict';
 
-// Kontrola ctecky kodu a prednastavenych vzhledu: npm test
+// Kontrola ctecky kodu, prednastavenych vzhledu a tras serveru: npm test
 
 const assert = require('assert');
+const fs = require('fs');
+const net = require('net');
+const os = require('os');
+const path = require('path');
+const { spawn } = require('child_process');
 const zlib = require('zlib');
 const { decodeStyle, extractToken } = require('../lib/sharecode');
 const seeds = require('../seed/styles.json');
@@ -25,3 +30,71 @@ assert.strictEqual(extractToken('TOMO1-xyz_1'), 'TOMO1-xyz_1');
 assert.strictEqual(decodeStyle('NICE1-' + seeds[0].code.slice(6)).layout, 'qwertz');
 assert.strictEqual(decodeStyle('NICE1-abc'), null);
 console.log('OK: ' + seeds.length + ' vzhledu, ctecka kodu v poradku.');
+
+function freePort() {
+  return new Promise(function (resolve, reject) {
+    const probe = net.createServer();
+    probe.on('error', reject);
+    probe.listen(0, '127.0.0.1', function () {
+      const port = probe.address().port;
+      probe.close(function () { resolve(port); });
+    });
+  });
+}
+
+// Spusti server nad docasnou slozkou dat, zkusi trasy a vse uklidi. Ziva data se nedotkne.
+async function checkServer() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tg-check-'));
+  const port = await freePort();
+  const child = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
+    env: Object.assign({}, process.env, { GALLERY_DATA_DIR: dir, PORT: String(port), HOST: '127.0.0.1' }),
+    stdio: ['ignore', 'pipe', 'pipe']
+  });
+  const closed = new Promise(function (resolve) { child.once('close', resolve); });
+  let log = '';
+  try {
+    await new Promise(function (resolve, reject) {
+      const timer = setTimeout(function () { reject(new Error('Server nenastartoval.\n' + log)); }, 15000);
+      const read = function (chunk) {
+        log += chunk;
+        if (log.includes('running on')) { clearTimeout(timer); resolve(); }
+      };
+      child.stdout.on('data', read);
+      child.stderr.on('data', read);
+      child.once('exit', function () { clearTimeout(timer); reject(new Error('Server skoncil.\n' + log)); });
+    });
+
+    const get = async function (route) {
+      const res = await fetch('http://127.0.0.1:' + port + route, { redirect: 'manual', signal: AbortSignal.timeout(5000) });
+      return { status: res.status, cache: res.headers.get('cache-control'), text: await res.text() };
+    };
+    const api = async function (route) {
+      const res = await get(route);
+      assert.strictEqual(res.status, 200, route);
+      assert.strictEqual(res.cache, 'no-store', route);
+      return JSON.parse(res.text);
+    };
+
+    assert.deepStrictEqual(await api('/api/stats'), { keyboards: seeds.length, authors: 1, copies: 0 });
+    const creators = await api('/api/creators');
+    assert.deepStrictEqual(creators.items, [{ nickname: 'tomovnice', keyboardCount: seeds.length, copies: 0, stars: 0 }]);
+    const week = await api('/api/keyboards/week');
+    assert.ok(week.item && week.item.style, 'klavesnice tydne');
+
+    const home = await get('/');
+    assert.strictEqual(home.status, 200);
+    assert.ok(!/dia[m]/i.test(home.text), 'titulni stranka');
+    // Neprihlaseneho posle /pridat na prihlaseni.
+    assert.strictEqual((await get('/pridat')).status, 302);
+  } finally {
+    if (child.exitCode === null) child.kill();
+    await closed;
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+  console.log('OK: trasy serveru v poradku.');
+}
+
+checkServer().catch(function (err) {
+  console.error(err);
+  process.exitCode = 1;
+});

@@ -1,6 +1,6 @@
 'use strict';
 
-/* TOMOVNICE GALLERY – add keyboard page */
+/* TOMOVNICE GALLERY – add keyboard page, three steps on one page */
 
 (function () {
   const TG = window.TG;
@@ -17,14 +17,21 @@
   const codeCount = document.getElementById('code-count');
   const codeMeta = document.getElementById('code-meta');
   const submitBtn = document.getElementById('submit-btn');
+  const nextBtn = document.getElementById('next-btn');
+  const backBtn = document.getElementById('back-btn');
+  const pasteBtn = document.getElementById('kb-paste');
   const errorEl = document.getElementById('form-error');
   const accountBadge = document.getElementById('account-badge');
   const accountNick = document.getElementById('account-nick');
   const previewBox = document.getElementById('live-preview');
+  const cardBox = document.getElementById('card-preview');
   const previewFile = document.getElementById('file-preview');
   const previewImg = document.getElementById('file-preview-img');
 
   let imageUrl = null;
+  let step = 1;
+  let user = null;
+  let fromApp = '';   // kod, ktery prisel z adresy
   const descInput = document.getElementById('kb-desc');
   const descCount = document.getElementById('desc-count');
   const tagPicker = TG.tagPicker(document.getElementById('kb-tags'), []);
@@ -35,7 +42,6 @@
     const code = codeInput.value.trim();
     const titleOk = title.length >= 1 && title.length <= 40;
     const codeOk = code.length >= 100 && code.length <= 10000;
-    submitBtn.disabled = !(titleOk && codeOk);
 
     titleCount.textContent = title.length + ' / 40';
     codeCount.textContent = code.length + ' znaků';
@@ -82,7 +88,7 @@
     if (!text) {
       codeState.textContent = '';
     } else if (style) {
-      codeState.textContent = 'Kód je v pořádku.';
+      codeState.textContent = text === fromApp ? 'Kód z klávesnice je vložený.' : 'Kód je v pořádku.';
       codeState.classList.add('ok');
       previewBox.appendChild(TG.keyboardPreview({ title: titleInput.value.trim(), style: style }));
     } else if (typeof DecompressionStream !== 'undefined') {
@@ -91,12 +97,117 @@
     }
   }
 
+  // Karta tak, jak bude v galerii.
+  async function renderCard() {
+    const data = validate();
+    const style = await decode(data.code);
+    const item = {
+      title: data.title, nickname: user ? user.nickname : '', created_at: Date.now(), style: style
+    };
+    const card = document.createElement('article');
+    card.className = 'card manage-card';
+    const media = document.createElement('div');
+    media.className = 'card-media';
+    media.appendChild(TG.keyboardPreview(item));
+    card.appendChild(media);
+    const body = document.createElement('div');
+    body.className = 'card-body';
+    body.appendChild(TG.cardHead(item));
+    const tags = tagPicker.get();
+    if (tags.length) {
+      const list = document.createElement('div');
+      list.className = 'card-tags';
+      tags.forEach(function (key) {
+        const chip = document.createElement('span');
+        chip.className = 'tag-chip small';
+        chip.textContent = '#' + TG.TAGS[key];
+        list.appendChild(chip);
+      });
+      body.appendChild(list);
+    }
+    const foot = document.createElement('p');
+    foot.className = 'card-stars';
+    TG.setStars(foot, 0);
+    body.appendChild(foot);
+    card.appendChild(body);
+    cardBox.innerHTML = '';
+    cardBox.appendChild(card);
+  }
+
+  function showStep(next) {
+    step = next;
+    form.querySelectorAll('.step').forEach(function (el) { el.hidden = Number(el.dataset.step) !== step; });
+    document.querySelectorAll('#stepper li').forEach(function (li) {
+      const at = Number(li.dataset.step);
+      if (at === step) li.setAttribute('aria-current', 'step');
+      else li.removeAttribute('aria-current');
+      li.classList.toggle('done', at < step);
+    });
+    backBtn.hidden = step === 1;
+    nextBtn.hidden = step === 3;
+    submitBtn.hidden = step !== 3;
+    if (step === 3) renderCard();
+  }
+
+  // Prvni chyba ve vyplnenych datech: [krok, hlaska, pole] nebo null.
+  function problem(upTo) {
+    const data = validate();
+    if (!data.code) return [1, 'Vlož kód klávesnice z Tomovnice.', codeInput];
+    if (data.code.length < 100) return [1, 'Kód je moc krátký. Musí mít aspoň 100 znaků.', codeInput];
+    if (upTo < 2) return null;
+    if (!data.title) return [2, 'Zadej název klávesnice.', titleInput];
+    if (data.title.length > 40) return [2, 'Název může mít nejvýš 40 znaků.', titleInput];
+    return null;
+  }
+
+  function fail(found) {
+    showStep(found[0]);
+    errorEl.textContent = found[1];
+    if (found[2]) found[2].focus();
+  }
+
+  function goTo(next) {
+    errorEl.textContent = '';
+    const found = problem(next - 1);
+    if (found) { fail(found); return; }
+    showStep(next);
+    document.getElementById('stepper').scrollIntoView({ block: 'nearest' });
+  }
+
+  nextBtn.addEventListener('click', function () { goTo(step + 1); });
+  backBtn.addEventListener('click', function () { errorEl.textContent = ''; showStep(step - 1); });
+  document.getElementById('cancel-link').addEventListener('click', TG.clearPendingCode);
+
   titleInput.addEventListener('input', validate);
   codeInput.addEventListener('input', function () {
     validate();
+    if (!codeInput.value.trim()) TG.clearPendingCode();
     clearTimeout(timer);
     timer = setTimeout(renderPreview, 250);
   });
+
+  if (navigator.clipboard && navigator.clipboard.readText && window.isSecureContext) pasteBtn.hidden = false;
+  pasteBtn.addEventListener('click', async function () {
+    try {
+      const text = await navigator.clipboard.readText();
+      codeInput.value = text.trim().slice(0, 10000);
+      codeInput.dispatchEvent(new Event('input', { bubbles: true }));
+    } catch (err) {
+      TG.toast('Schránku nejde přečíst. Vlož kód ručně (podržení prstu → Vložit).', 'error');
+    }
+  });
+
+  // Kod z adresy (/pridat#NICE1-...) se vyplni, odeslat ho musi clovek sam.
+  function fillPending() {
+    const code = TG.pendingCode();
+    if (!code) return;
+    fromApp = code;
+    codeInput.value = code;
+    validate();
+    showStep(1);
+    renderPreview();
+  }
+  document.addEventListener('tg:code', fillPending);
 
   fileInput.addEventListener('change', function () {
     errorEl.textContent = '';
@@ -128,29 +239,13 @@
 
   form.addEventListener('submit', async function (event) {
     event.preventDefault();
+    // Enter v poli na drivejsim kroku jen posune dal.
+    if (step < 3) { goTo(step + 1); return; }
     errorEl.textContent = '';
 
+    const found = problem(2);
+    if (found) { fail(found); return; }
     const data = validate();
-    if (!data.title) {
-      errorEl.textContent = 'Zadej název klávesnice.';
-      titleInput.focus();
-      return;
-    }
-    if (data.title.length > 40) {
-      errorEl.textContent = 'Název může mít nejvýš 40 znaků.';
-      titleInput.focus();
-      return;
-    }
-    if (!data.code) {
-      errorEl.textContent = 'Vlož kód klávesnice z Tomovnice.';
-      codeInput.focus();
-      return;
-    }
-    if (data.code.length < 100) {
-      errorEl.textContent = 'Kód je moc krátký. Musí mít aspoň 100 znaků.';
-      codeInput.focus();
-      return;
-    }
 
     submitBtn.disabled = true;
     const original = submitBtn.textContent;
@@ -166,12 +261,16 @@
       if (file) body.append('image', file);
 
       await TG.api('/api/keyboards', { method: 'POST', body: body });
+      TG.clearPendingCode();
       try {
         sessionStorage.setItem('tg_toast', 'Klávesnice přidána!');
         sessionStorage.setItem('tg_toast_kind', 'success');
       } catch (err) { /* ignore */ }
       location.href = '/';
     } catch (err) {
+      // Zpatky na krok, ktereho se chyba serveru tyka.
+      if (/kód/i.test(err.message)) showStep(1);
+      else if (/název|obráz/i.test(err.message)) showStep(2);
       errorEl.textContent = err.message;
       submitBtn.textContent = original;
       submitBtn.disabled = false;
@@ -185,10 +284,12 @@
         location.replace('/?prihlasit=1');
         return;
       }
+      user = me;
       if (accountBadge) accountBadge.hidden = false;
       if (accountNick) accountNick.textContent = '@' + me.nickname;
       nickInput.value = '@' + me.nickname;
       validate();
+      fillPending();
     } catch (err) {
       location.replace('/?prihlasit=1');
     }

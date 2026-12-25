@@ -52,16 +52,139 @@
     return many;
   };
 
-  /** Vyplni prvek obrazkem diamantu a textem (pocet nebo popisek). */
-  TG.setDiamonds = function (el, text) {
-    const img = document.createElement('img');
-    img.src = '/img/diamant.png';
-    img.alt = typeof text === 'number' ? 'Diamanty:' : '';
-    img.className = 'diamond';
+  const SVG = 'http://www.w3.org/2000/svg';
+
+  function starIcon() {
+    const svg = document.createElementNS(SVG, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('class', 'star');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('focusable', 'false');
+    const p = document.createElementNS(SVG, 'path');
+    p.setAttribute('d', 'M12 2.6l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.4l-5.8 3.1 1.1-6.5L2.6 9.4l6.5-.9z');
+    svg.appendChild(p);
+    return svg;
+  }
+
+  /** Vyplni prvek hvezdickou a textem (pocet nebo popisek). */
+  TG.setStars = function (el, text) {
     el.textContent = '';
-    el.appendChild(img);
+    el.appendChild(starIcon());
+    if (typeof text === 'number') {
+      const label = document.createElement('span');
+      label.className = 'sr-only';
+      label.textContent = 'Hvězdičky:';
+      el.appendChild(label);
+    }
     el.appendChild(document.createTextNode(' ' + text));
   };
+
+  /* ----------------------------------------------------- autor a karta */
+
+  /** Kolecko s pocatecnim pismenem; barva je z prezdivky, bily text zustane citelny. */
+  TG.paintAvatar = function (el, nickname) {
+    const name = String(nickname || '?');
+    let hash = 0;
+    for (let i = 0; i < name.length; i++) hash = (hash * 31 + name.toLowerCase().charCodeAt(i)) % 360;
+    el.textContent = name.slice(0, 1).toUpperCase();
+    el.style.background = 'hsl(' + hash + ', 55%, 32%)';
+  };
+  TG.avatar = function (nickname, extra) {
+    const el = document.createElement('span');
+    el.className = 'avatar' + (extra ? ' ' + extra : '');
+    el.setAttribute('aria-hidden', 'true');
+    TG.paintAvatar(el, nickname);
+    return el;
+  };
+
+  // dnes / vcera / pred N dny, po 30 dnech datum.
+  TG.relativeDate = function (timestamp) {
+    const then = new Date(Number(timestamp));
+    const now = new Date();
+    const day = function (d) { return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()); };
+    const days = Math.round((day(now) - day(then)) / 86400000);
+    if (days <= 0) return 'dnes';
+    if (days === 1) return 'včera';
+    if (days <= 30) return 'před ' + days + ' dny';
+    return TG.formatDate(timestamp);
+  };
+
+  // Musi odpovidat TAP_EFFECTS v server.js.
+  TG.EFFECTS = {
+    neon: 'Neon', glitch: 'Glitch', paint: 'Barvy', ghost: 'Duch', orbit: 'Obvod', pop: 'Výbuch', cut: 'Řez',
+    plasma: 'Plazma', none: 'Bez efektu'
+  };
+  TG.effectName = function (style) {
+    if (!style) return '';
+    if (style.key_glow === false) return TG.EFFECTS.none;
+    return TG.EFFECTS[style.tap_effect || 'neon'] || TG.EFFECTS.neon;
+  };
+
+  /** Hlavicka karty: avatar, nazev, autor s datem a stitek efektu. `authorHref` udela z autora odkaz. */
+  TG.cardHead = function (item, authorHref) {
+    const make = function (tag, className, text) {
+      const el = document.createElement(tag);
+      el.className = className;
+      if (text !== undefined) el.textContent = text;
+      return el;
+    };
+    const head = make('div', 'card-head');
+    head.appendChild(TG.avatar(item.nickname));
+    const main = make('div', 'card-who');
+    main.appendChild(make('h3', 'card-title', item.title));
+    const by = make('p', 'card-author');
+    const author = make(authorHref ? 'a' : 'span', 'author-link', '@' + item.nickname);
+    if (authorHref) {
+      author.href = authorHref;
+      author.addEventListener('click', function (event) { event.stopPropagation(); });
+    }
+    by.appendChild(author);
+    by.appendChild(document.createTextNode(' · ' + TG.relativeDate(item.created_at)));
+    main.appendChild(by);
+    head.appendChild(main);
+    const effect = TG.effectName(item.style);
+    if (effect) {
+      const pill = make('span', 'effect-pill', effect);
+      pill.title = 'Efekt po klepnutí';
+      head.appendChild(pill);
+    }
+    return head;
+  };
+
+  /* -------------------------------------------------------- kod z adresy */
+
+  // Aplikace muze otevrit /pridat#NICE1-...; kod se drzi v teto karte, dokud se neodesle.
+  const CODE_RE = /^(?:NICE1|TOMO1|FAZT1)-[A-Za-z0-9_-]+$/;
+  const PENDING = 'tg_pending_code';
+  let memoryCode = '';
+
+  TG.validCode = function (code) {
+    return typeof code === 'string' && code.length <= 10000 && CODE_RE.test(code);
+  };
+  TG.pendingCode = function () {
+    let code = memoryCode;
+    try { code = sessionStorage.getItem(PENDING) || code; } catch (err) { /* ignore */ }
+    return TG.validCode(code) ? code : '';
+  };
+  TG.clearPendingCode = function () {
+    memoryCode = '';
+    try { sessionStorage.removeItem(PENDING); } catch (err) { /* ignore */ }
+  };
+
+  function takeCodeFromHash() {
+    let raw = location.hash.slice(1);
+    try { raw = decodeURIComponent(raw); } catch (err) { /* zustane, jak je */ }
+    if (!/^(?:NICE1|TOMO1|FAZT1)-/.test(raw)) return false;
+    history.replaceState(history.state, '', location.pathname + location.search);
+    if (!TG.validCode(raw)) return false;
+    memoryCode = raw;
+    try { sessionStorage.setItem(PENDING, raw); } catch (err) { /* ignore */ }
+    return true;
+  }
+  const codeArrived = takeCodeFromHash();
+
+  const PATH = location.pathname.replace(/\/+$/, '') || '/';
+  const HOME = PATH === '/' || PATH === '/index.html';
 
   /* --------------------------------------------------------------- toasts */
 
@@ -246,30 +369,90 @@
 
   /* --------------------------------------------------------------- header */
 
+  const NAV = {
+    explore: { text: 'Prozkoumat', href: '/', icon: '<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>' },
+    trend: { text: 'Trendy', href: '/?sort=copies#galerie', icon: '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>' },
+    new: { text: 'Nové', href: '/?sort=new#galerie' },
+    creators: { text: 'Tvůrci', href: '/#tvurci' },
+    add: { text: 'Přidat', href: '/pridat', icon: '<path d="M12 5v14M5 12h14"/>' },
+    fav: { text: 'Moje sbírka', short: 'Sbírka', href: '/?scope=fav#galerie', icon: '<path d="M6 3h12v18l-6-4-6 4z"/>' },
+    profile: { text: 'Profil', href: '/profil', icon: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>' }
+  };
+
+  function navLink(key) {
+    return '<a href="' + NAV[key].href + '" data-go="' + key + '">' + NAV[key].text + '</a>';
+  }
+
+  function tabLink(key) {
+    const item = NAV[key];
+    return '<a href="' + item.href + '" data-go="' + key + '" class="tab-item tab-' + key + '">' +
+      '<span class="tab-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">' + item.icon + '</svg></span>' +
+      '<span>' + (item.short || item.text) + '</span></a>';
+  }
+
+  /** Zvyrazni polozku navigace podle toho, co je prave videt. */
+  TG.setNav = function (key) {
+    document.querySelectorAll('[data-go]').forEach(function (link) {
+      if (link.dataset.go === key) link.setAttribute('aria-current', 'page');
+      else link.removeAttribute('aria-current');
+    });
+  };
+
+  let wantFav = false;
+
+  async function onNavClick(event) {
+    const link = event.target.closest('a[data-go]');
+    if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.button !== 0) return;
+    const go = link.dataset.go;
+    if (go === 'add') return;
+    if (go === 'fav' || go === 'profile') {
+      event.preventDefault();
+      const me = await TG.needLogin(go === 'fav' ? 'Sbírku uvidíš po přihlášení.' : 'Profil uvidíš po přihlášení.');
+      if (!me) {
+        wantFav = go === 'fav';
+        return;
+      }
+      if (go === 'profile') { location.href = NAV.profile.href; return; }
+    }
+    if (!HOME) {
+      if (go === 'fav') location.href = NAV.fav.href;
+      return;
+    }
+    event.preventDefault();
+    document.dispatchEvent(new CustomEvent('tg:nav', { detail: { go: go } }));
+  }
+
   function buildHeader() {
     const host = document.getElementById('site-header');
     if (!host) return;
     host.className = 'site-header';
     host.innerHTML =
-      '<div class="container">' +
-        '<div class="header-top">' +
-          '<a class="brand" href="/"><span class="brand-name">Tomovnice</span>' +
-            '<span class="brand-sub">Galerie vzhledů klávesnice</span></a>' +
-          '<span id="nav-auth"></span>' +
-        '</div>' +
-        '<nav class="pills" aria-label="Hlavní navigace">' +
-          '<a class="pill" href="/" data-nav="gallery">Galerie</a>' +
-          '<a class="pill" href="/pridat" data-nav="add">Přidat</a>' +
-          '<a class="pill" href="/profil" data-nav="profile">Můj profil</a>' +
+      '<div class="container header-row">' +
+        '<a class="brand" href="/">' +
+          '<span class="logo" aria-hidden="true">' + new Array(10).join('<i></i>') + '</span>' +
+          '<span class="brand-name">Tomovnice</span><span class="brand-badge">Galerie</span></a>' +
+        '<nav class="head-nav" aria-label="Hlavní navigace">' +
+          ['explore', 'trend', 'new', 'creators', 'fav'].map(navLink).join('') +
         '</nav>' +
+        '<span id="nav-auth"></span>' +
+        '<a class="btn btn-primary head-add" href="/pridat" aria-label="Přidat klávesnici">+<span class="head-add-text">&nbsp;Přidat klávesnici</span></a>' +
       '</div>';
 
-    const path = location.pathname.replace(/\/+$/, '') || '/';
-    const active = path === '/' ? 'gallery' : path === '/pridat' ? 'add' : path === '/profil' ? 'profile' : '';
-    if (active) {
-      const link = host.querySelector('[data-nav="' + active + '"]');
-      if (link) link.classList.add('active');
-    }
+    const bar = document.createElement('nav');
+    bar.className = 'tabbar';
+    bar.setAttribute('aria-label', 'Spodní navigace');
+    bar.innerHTML = ['explore', 'trend', 'add', 'fav', 'profile'].map(tabLink).join('');
+    document.body.appendChild(bar);
+    document.body.classList.add('has-tabbar');
+
+    host.addEventListener('click', onNavClick);
+    bar.addEventListener('click', onNavClick);
+    TG.setNav(HOME ? 'explore' : PATH === '/pridat' ? 'add' : PATH === '/profil' ? 'profile' : '');
+
+    // Lista filtru a kotvy se ridi skutecnou vyskou hlavicky.
+    const measure = function () { document.documentElement.style.setProperty('--head-h', host.offsetHeight + 'px'); };
+    if (window.ResizeObserver) new ResizeObserver(measure).observe(host);
+    measure();
   }
 
   function applyAuth() {
@@ -297,7 +480,10 @@
   function logout() {
     TG.api('/api/logout', { method: 'POST' })
       .catch(function () { return {}; })
-      .then(function () { location.href = '/'; });
+      .then(function () {
+        TG.clearPendingCode();
+        location.href = '/';
+      });
   }
   TG.logout = logout;
 
@@ -836,6 +1022,27 @@
 
   /* --------------------------------------------------------------- startup */
 
+  function goToAdd() {
+    TG.me().then(function (user) {
+      if (user) { location.replace('/pridat'); return; }
+      TG.openAuth('login');
+      TG.toast('Přihlas se a kód z klávesnice vložíme za tebe.', 'success');
+    });
+  }
+
+  // Po prihlaseni (u registrace az po ulozeni kodu) zpet tam, kam clovek mel namireno.
+  document.addEventListener('tg:auth', function () {
+    if (PATH !== '/pridat' && TG.pendingCode()) location.assign('/pridat');
+    else if (wantFav && !HOME) location.assign('/?scope=fav#galerie');
+    else if (wantFav) document.dispatchEvent(new CustomEvent('tg:nav', { detail: { go: 'fav' } }));
+    wantFav = false;
+  });
+  window.addEventListener('hashchange', function () {
+    if (!takeCodeFromHash()) return;
+    if (PATH === '/pridat') document.dispatchEvent(new CustomEvent('tg:code'));
+    else goToAdd();
+  });
+
   function startup() {
     buildHeader();
     buildDialogs();
@@ -843,6 +1050,7 @@
     wireDialogs();
     wirePasswords();
     TG.me();
+    if (codeArrived && HOME) goToAdd();
 
     const params = new URLSearchParams(location.search);
     if (params.get('prihlasit')) {

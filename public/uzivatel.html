@@ -2,12 +2,12 @@
 <html lang="cs">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Uživatel – Galerie Tomovnice</title>
 <meta name="robots" content="noindex">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231B1B1F'/%3E%3Cpath d='M18 4 9 18h6l-2 10 10-15h-6z' fill='%230080FF'/%3E%3C/svg%3E">
 <meta name="theme-color" content="#451515">
-<link rel="stylesheet" href="/css/style.css?v=20">
+<link rel="stylesheet" href="/css/style.css?v=21">
 </head>
 <body>
 <header id="site-header"></header>
@@ -15,14 +15,14 @@
 <main class="container">
   <section id="user-page" aria-labelledby="user-nick">
     <div class="profile-hero">
-      <div class="avatar" id="user-avatar" aria-hidden="true">?</div>
+      <div class="avatar avatar-huge" id="user-avatar" aria-hidden="true">?</div>
       <h1 id="user-nick">Načítám profil…</h1>
       <button type="button" class="btn" id="follow-btn" data-follow-btn="" hidden>＋ Sledovat</button>
     </div>
     <div class="stats-row">
       <div class="stat">
-        <div class="stat-label">Celkem diamantů</div>
-        <div class="stat-value" id="user-diamonds">–</div>
+        <div class="stat-label">Celkem hvězdiček</div>
+        <div class="stat-value" id="user-stars">–</div>
       </div>
       <div class="stat">
         <div class="stat-label">Klávesnice</div>
@@ -37,15 +37,17 @@
 
   <section id="galerie">
     <h2 class="section-title">Nahrané klávesnice</h2>
+    <div class="pills pills-scroll" id="tag-pills" role="group" aria-label="Štítky"></div>
+    <div class="pills pills-scroll pills-small" id="tap-pills" role="group" aria-label="Efekt po klepnutí"></div>
     <div class="filter-bar" id="filter-bar">
       <div class="filter-row">
+        <select id="sort" class="sort-select" aria-label="Řazení">
+          <option value="new">Nejnovější</option>
+          <option value="az">Podle abecedy</option>
+          <option value="stars">Nejvíc hvězdiček</option>
+          <option value="copies">Nejvíc kopírované</option>
+        </select>
         <button type="button" class="btn btn-small" id="filters-toggle" aria-expanded="false" aria-controls="filters-panel">Filtry <span id="filter-badge" class="badge" hidden></span></button>
-      </div>
-      <div class="pills pills-scroll" id="sort" role="group" aria-label="Řazení">
-        <button type="button" class="pill" data-sort="new">Nejnovější</button>
-        <button type="button" class="pill" data-sort="az">Podle abecedy</button>
-        <button type="button" class="pill" data-sort="stars">Nejvíc diamantů</button>
-        <button type="button" class="pill" data-sort="copies">Nejvíc kopírované</button>
       </div>
     </div>
     <div id="filters-panel" class="filters-panel" hidden>
@@ -59,15 +61,10 @@
         <label>Řada číslic
           <select id="f-numrow"><option value="">Vše</option><option value="1">S řadou číslic</option><option value="0">Bez řady číslic</option></select>
         </label>
-        <label>Efekt po klepnutí
-          <select id="f-tap"><option value="">Vše</option><option value="neon">Neon</option><option value="glitch">Glitch</option><option value="paint">Barvy</option><option value="ghost">Duch</option><option value="orbit">Obvod</option><option value="pop">Výbuch</option><option value="cut">Řez</option><option value="plasma">Plazma</option><option value="none">Bez efektu</option></select>
-        </label>
       </div>
-      <span class="label-inline">Štítky</span>
-      <div id="f-tags" class="tag-picker"></div>
       <button type="button" class="btn btn-small" id="filters-reset">Zrušit filtry</button>
     </div>
-    <p id="gallery-count" class="form-note"></p>
+    <p id="gallery-count" class="form-note on-bg"></p>
     <div id="gallery-grid" class="grid" aria-live="polite"></div>
     <div id="empty-state" class="empty" hidden>
       <strong id="empty-title">Zatím žádné klávesnice.</strong>
@@ -87,7 +84,8 @@
 <script src="/js/kb-swipe.js?v=14" defer></script>
 <script src="/js/kb-fx.js?v=13" defer></script>
 <script src="/js/kb-mini.js?v=14" defer></script>
-<script src="/js/common.js?v=16" defer></script>
-<script src="/js/gallery.js?v=18" defer></script>
+<script src="/js/common.js?v=17" defer></script>
+<script src="/js/kb-try.js?v=1" defer></script>
+<script src="/js/gallery.js?v=19" defer></script>
 </body>
 </html>

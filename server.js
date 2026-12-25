@@ -657,7 +657,7 @@ function mapKeyboard(row) {
   };
 }
 
-// Sloupce navic: priznaky "dal jsem diamant", "mam v oblibenych", "sleduji autora".
+// Sloupce navic: priznaky "dal jsem hvezdicku", "mam v oblibenych", "sleduji autora".
 const FLAG_COLUMNS =
   'EXISTS(SELECT 1 FROM stars s WHERE s.keyboard_id = k.id AND s.user_id = ?) AS starred, ' +
   'EXISTS(SELECT 1 FROM favorites f WHERE f.keyboard_id = k.id AND f.user_id = ?) AS favorited, ' +
@@ -714,7 +714,43 @@ app.get('/api/keyboards/random', function (req, res) {
   res.json({ items: rows.map(mapKeyboard) });
 });
 
-// Verejny profil: prezdivka, pocet klavesnic a soucet diamantu (v databazi "stars").
+// Cisla na titulni stranku: skutecne soucty.
+app.get('/api/stats', function (req, res) {
+  const row = db.prepare('SELECT COUNT(*) AS keyboards, COUNT(DISTINCT user_id) AS authors, ' +
+    'COALESCE(SUM(copy_count), 0) AS copies FROM keyboards').get();
+  res.set('Cache-Control', 'no-store');
+  res.json({ keyboards: Number(row.keyboards), authors: Number(row.authors), copies: Number(row.copies) });
+});
+
+// Nejlepsi tvurci: podle zkopirovani, pak hvezdicek a poctu klavesnic.
+app.get('/api/creators', function (req, res) {
+  const rows = db.prepare(
+    'SELECT u.nickname, COUNT(*) AS keyboard_count, COALESCE(SUM(k.copy_count), 0) AS copies, ' +
+    'COALESCE(SUM(k.star_count), 0) AS stars FROM keyboards k JOIN users u ON u.id = k.user_id ' +
+    'GROUP BY u.id ORDER BY copies DESC, stars DESC, keyboard_count DESC, u.nickname LIMIT 6'
+  ).all();
+  res.set('Cache-Control', 'no-store');
+  res.json({
+    items: rows.map(function (r) {
+      return { nickname: r.nickname, keyboardCount: Number(r.keyboard_count), copies: Number(r.copies), stars: Number(r.stars) };
+    })
+  });
+});
+
+// Klavesnice tydne: nejvic hvezdicek za poslednich 7 dni, pak celkem, zkopirovani a nejnovejsi.
+app.get('/api/keyboards/week', function (req, res) {
+  const userId = req.user ? req.user.id : -1;
+  const row = db.prepare(
+    'SELECT k.*, u.nickname, ' + FLAG_COLUMNS + ' ' +
+    'FROM keyboards k JOIN users u ON u.id = k.user_id WHERE k.style_json IS NOT NULL ' +
+    'ORDER BY (SELECT COUNT(*) FROM stars s WHERE s.keyboard_id = k.id AND s.created_at > ?) DESC, ' +
+    'k.star_count DESC, k.copy_count DESC, k.created_at DESC, k.id DESC LIMIT 1'
+  ).get(userId, userId, userId, Date.now() - 7 * DAY);
+  res.set('Cache-Control', 'no-store');
+  res.json({ item: row ? mapKeyboard(row) : null });
+});
+
+// Verejny profil: prezdivka, pocet klavesnic a soucet hvezdicek (v databazi "stars").
 app.get('/api/users/:nickname', function (req, res) {
   const user = db.prepare('SELECT id, nickname FROM users WHERE lower(nickname) = lower(?)')
     .get(cleanText(req.params.nickname, 20));
@@ -941,7 +977,7 @@ app.post('/api/keyboards/:id/star', requireUser, function (req, res) {
     }
 
     if (recentIpCount('star_events', ipHash, DAY) >= 20) {
-      const err = new Error('Dnes už jsi dal 20 diamantů. Zkus to zítra.');
+      const err = new Error('Dnes už jsi dal 20 hvězdiček. Zkus to zítra.');
       err.status = 429;
       throw err;
     }

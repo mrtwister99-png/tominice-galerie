@@ -2,12 +2,12 @@
 <html lang="cs">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Můj profil – Galerie Tomovnice</title>
 <meta name="robots" content="noindex">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231B1B1F'/%3E%3Cpath d='M18 4 9 18h6l-2 10 10-15h-6z' fill='%230080FF'/%3E%3C/svg%3E">
 <meta name="theme-color" content="#451515">
-<link rel="stylesheet" href="/css/style.css?v=18">
+<link rel="stylesheet" href="/css/style.css?v=21">
 </head>
 <body>
 <header id="site-header"></header>
@@ -18,7 +18,7 @@
   <div id="profile-content" hidden>
     <section aria-labelledby="profile-nick">
       <div class="profile-hero">
-        <div class="avatar" id="profile-avatar" aria-hidden="true">?</div>
+        <div class="avatar avatar-huge" id="profile-avatar" aria-hidden="true">?</div>
         <div>
           <h1 id="profile-nick">@…</h1>
           <p class="profile-sub">Tvůj profil v galerii Tomovnice.</p>
@@ -27,9 +27,9 @@
 
       <div class="stats-row">
         <div class="stat">
-          <div class="stat-label">Celkem diamantů</div>
-          <div class="stat-value"><img class="diamond" src="/img/diamant.png" alt=""> <span id="total-stars">0</span></div>
-          <p class="stat-text">Tolik diamantů ti dali lidé za tvoje klávesnice.</p>
+          <div class="stat-label">Celkem hvězdiček</div>
+          <div class="stat-value" id="total-stars">0</div>
+          <p class="stat-text">Tolik hvězdiček ti dali lidé za tvoje klávesnice.</p>
         </div>
         <div class="stat">
           <div class="stat-label">Moje klávesnice</div>
@@ -53,7 +53,7 @@
     <section>
       <div class="section-head">
         <h2>Moje klávesnice</h2>
-        <p>Kopíruj kód, uprav popis a štítky nebo klávesnici smaž. Diamanty se počítají do celkového skóre.</p>
+        <p>Kopíruj kód, uprav popis a štítky nebo klávesnici smaž. Hvězdičky se počítají do celkového skóre.</p>
       </div>
       <div id="my-keyboards" class="manage-grid"></div>
       <div id="no-keyboards" class="empty" hidden>
@@ -71,7 +71,7 @@
       <div id="fav-keyboards" class="manage-grid"></div>
       <div id="no-favs" class="empty" hidden>
         <strong>Zatím nic v oblíbených.</strong>
-        V galerii klepni u klávesnice na „♡ Uložit“.
+        V galerii klepni u klávesnice na srdíčko ♡.
         <div><a class="btn btn-primary" href="/">Projít galerii</a></div>
       </div>
     </section>
@@ -157,7 +157,7 @@
 <script src="/js/kb-swipe.js?v=14" defer></script>
 <script src="/js/kb-fx.js?v=13" defer></script>
 <script src="/js/kb-mini.js?v=14" defer></script>
-<script src="/js/common.js?v=16" defer></script>
-<script src="/js/profil.js?v=15" defer></script>
+<script src="/js/common.js?v=17" defer></script>
+<script src="/js/profil.js?v=16" defer></script>
 </body>
 </html>

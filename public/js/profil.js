@@ -26,10 +26,6 @@
 
   if (!contentEl) return;
 
-  function avatarLetter(nick) {
-    return (nick || '?').slice(0, 1).toUpperCase();
-  }
-
   function makeMedia(item) {
     const media = document.createElement('div');
     media.className = 'card-media';
@@ -70,25 +66,10 @@
     const body = document.createElement('div');
     body.className = 'card-body';
 
-    const row = document.createElement('div');
-    row.className = 'card-title-row';
-    const title = document.createElement('h3');
-    title.className = 'card-title';
-    title.textContent = item.title;
-    const stars = document.createElement('span');
+    const head = TG.cardHead(item, '/uzivatel?jmeno=' + encodeURIComponent(item.nickname));
+    const stars = document.createElement('p');
     stars.className = 'card-stars';
-    TG.setDiamonds(stars, item.star_count);
-    row.appendChild(title);
-    row.appendChild(stars);
-
-    const author = document.createElement('p');
-    author.className = 'card-author';
-    author.textContent = 'Autor: ';
-    const link = document.createElement('a');
-    link.className = 'author-link';
-    link.href = '/uzivatel?jmeno=' + encodeURIComponent(item.nickname);
-    link.textContent = '@' + item.nickname;
-    author.appendChild(link);
+    TG.setStars(stars, item.star_count);
 
     const actions = document.createElement('div');
     actions.className = 'actions';
@@ -114,8 +95,8 @@
     actions.appendChild(copyBtn);
     actions.appendChild(removeBtn);
 
-    body.appendChild(row);
-    body.appendChild(author);
+    body.appendChild(head);
+    body.appendChild(stars);
     const extra = describe(item);
     if (extra) body.appendChild(extra);
     body.appendChild(actions);
@@ -146,6 +127,7 @@
         btn.disabled = false;
       }
     });
+    li.appendChild(TG.avatar(entry.nickname));
     li.appendChild(link);
     li.appendChild(count);
     li.appendChild(btn);
@@ -236,7 +218,7 @@
     title.textContent = item.title;
     const stars = document.createElement('span');
     stars.className = 'card-stars';
-    TG.setDiamonds(stars, item.star_count);
+    TG.setStars(stars, item.star_count);
     row.appendChild(title);
     row.appendChild(stars);
 
@@ -267,7 +249,7 @@
     deleteBtn.className = 'btn btn-danger btn-small';
     deleteBtn.textContent = 'Smazat';
     deleteBtn.addEventListener('click', async function () {
-      if (!confirm('Smazat klávesnici „' + item.title + '“? Diamanty zmizí taky.')) return;
+      if (!confirm('Smazat klávesnici „' + item.title + '“? Hvězdičky zmizí taky.')) return;
       deleteBtn.disabled = true;
       try {
         await TG.api('/api/keyboards/' + item.id, { method: 'DELETE' });
@@ -294,8 +276,8 @@
   function render(profile) {
     const nick = profile.user.nickname;
     nickEl.textContent = '@' + nick;
-    avatarEl.textContent = avatarLetter(nick);
-    starsEl.textContent = profile.totalStars;
+    TG.paintAvatar(avatarEl, nick);
+    TG.setStars(starsEl, profile.totalStars);
     countEl.textContent = profile.keyboards.length;
     document.title = '@' + nick + ' – Můj profil – Galerie Tomovnice';
 
