@@ -695,8 +695,10 @@
       TK.drawBar(ctx, m, null);
     }
     TK.load(m).then(paint);
-    if (window.ResizeObserver) new ResizeObserver(paint).observe(canvas);
-    else requestAnimationFrame(paint);
+    if (window.ResizeObserver) {
+      canvas._resize = new ResizeObserver(paint);
+      canvas._resize.observe(canvas);
+    } else requestAnimationFrame(paint);
     return canvas;
   };
 })();

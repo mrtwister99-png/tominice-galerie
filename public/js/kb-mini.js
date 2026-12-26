@@ -118,12 +118,15 @@
   }
 
   // Zmeny samotne klavesy (vypln, znak, meritko) podle efektu; `age` = cas od klepnuti.
-  function tapKey(base, i, age, effect) {
+  // `seq` = seminko nahody a stridani barev (vychozi cislo klavesy), `hold` = jak dlouho drzel prst (Infinity = porad).
+  function tapKey(base, i, age, effect, seq, hold) {
+    const n = seq === undefined ? i : seq;
     const k0 = base.L.keys[i];
     const m = TK.local(base, k0.x + k0.w / 2);
     const s = m.s;
-    const press = age < PRESS_HOLD ? Math.min(1, age / 80) : Math.pow(1 - Math.min(1, (age - PRESS_HOLD) / 140), 2);
-    const e = { scale: 1 - 0.04 * press, seq: i };
+    const down = Math.max(PRESS_HOLD, hold || 0);
+    const press = age < down ? Math.min(1, age / 80) : Math.pow(1 - Math.min(1, (age - down) / 140), 2);
+    const e = { scale: 1 - 0.04 * press, seq: n };
     // Barvy znaku a obrysu po klepnuti drzi 2,5 s a zhasnou.
     if (s.tap_text_color || s.outline_tap_color || s.tap_text_color2 || s.outline_tap_color2 ||
       s.tap_char_outline_color || s.tap_hint_color) e.tap = age < 2500 ? 1 : clamp(1 - (age - 2500) / 400);
@@ -131,14 +134,14 @@
     let neon = 0, color = null, paint = null;
     if (effect === 'neon' || (effect === 'none' && s.tap_key_color)) {
       neon = clamp(1 - age / 1000);
-      color = tapColor(m, i, effect);
+      color = tapColor(m, n, effect);
       if (neon > 0) e.textColor = TK.mix(m.th.text, textOn(color), neon);
     } else if (effect === 'paint') {
-      const hold = 3000 + rnd(i, 3) * 4500;
-      const a = age < hold ? 1 : 1 - smooth((age - hold) / 1500);
-      const count = s.paint_more ? 6 : 3, seed = rnd(i, 1);
+      const stay = 3000 + rnd(n, 3) * 4500;
+      const a = age < stay ? 1 : 1 - smooth((age - stay) / 1500);
+      const count = s.paint_more ? 6 : 3, seed = rnd(n, 1);
       if (a > 0) {
-        paint = { p: clamp(age / 420), a: a, seed: seed, c1: paintColor(m, i % count, seed), c2: paintColor(m, (i + 1) % count, seed) };
+        paint = { p: clamp(age / 420), a: a, seed: seed, c1: paintColor(m, n % count, seed), c2: paintColor(m, (n + 1) % count, seed) };
         e.textColor = TK.mix(m.th.text, textOn(paint.c1), a);
       }
     } else if (effect === 'pop') {
@@ -192,24 +195,24 @@
       const prog = (1 - (1 - run) * (1 - run)) * (1 - back);
       e.over = function (ctx, k) {
         if (prog <= 0.005) return;
-        const d = ctx.getTransform().a, c1 = tapColor(m, i, effect);
+        const d = ctx.getTransform().a, c1 = tapColor(m, n, effect);
         const sw = Math.max(Number(s.outline_width_dp) || 2, 1) + 2;
         TK.shader(ctx, 'orbit', k.x, k.y, k.w, k.h, 0, 0, {
-          size: [k.w * d, k.h * d], pad: 0, rad: k.r * d, sw: sw * d, a: 1, start: rnd(i, 5), prog: prog,
-          c1: unit(c1), c2: unit(secondColor(m, i) || TK.mix(c1, WHITE, 0.5))
+          size: [k.w * d, k.h * d], pad: 0, rad: k.r * d, sw: sw * d, a: 1, start: rnd(n, 5), prog: prog,
+          c1: unit(c1), c2: unit(secondColor(m, n) || TK.mix(c1, WHITE, 0.5))
         });
       };
     } else if (effect === 'plasma' && age < 950) {
       e.over = function (ctx, k) {
-        const d = ctx.getTransform().a, c1 = tapColor(m, i, effect);
-        let c2 = secondColor(m, i);
+        const d = ctx.getTransform().a, c1 = tapColor(m, n, effect);
+        let c2 = secondColor(m, n);
         if (!c2) c2 = TK.mix(c1, WHITE, 0.55);
-        else if (c1.join() === c2.join()) c2 = mainColor(m, s.neon_color, i);
+        else if (c1.join() === c2.join()) c2 = mainColor(m, s.neon_color, n);
         ctx.save();
         box(ctx, k.x, k.y, k.w, k.h, k.r);
         ctx.clip();
         TK.shader(ctx, 'plasma', k.x, k.y, k.w, k.h, 0, 0, {
-          size: [k.w * d, k.h * d], t: age / 950, seed: [0.15 + rnd(i, 1) * 0.7, 0.15 + rnd(i, 2) * 0.7],
+          size: [k.w * d, k.h * d], t: age / 950, seed: [0.15 + rnd(n, 1) * 0.7, 0.15 + rnd(n, 2) * 0.7],
           c1: unit(c1), c2: unit(c2)
         });
         ctx.restore();
@@ -283,16 +286,17 @@
         ctx.strokeStyle = TK.css(TK.col(s.char_outline_color, m.th.accent));
         ctx.lineWidth = 2.5;
         ctx.lineJoin = 'round';
-        ctx.strokeText(k.c, 0, 0);
+        ctx.strokeText(k.c || '', 0, 0);
       }
       ctx.fillStyle = TK.css(m.th.text);
-      ctx.fillText(k.c, 0, 0);
+      ctx.fillText(k.c || '', 0, 0);
       ctx.restore();
     });
   }
 
   // Co se kresli pres klavesy: Glitch, Duch, Vybuch a pulky Rezu.
-  function tapOver(ctx, base, k, i, age, effect, e) {
+  function tapOver(ctx, base, k, i, age, effect, e, seq) {
+    const n = seq === undefined ? i : seq;
     const m = TK.local(base, k.x + k.w / 2);
     const s = m.s;
     const hw = k.w / 2 - m.L.padX, hh = k.h / 2 - m.L.padY;
@@ -300,11 +304,11 @@
     const r = s.key_radius_dp;
     ctx.save();
     if (effect === 'glitch') {
-      const count = 2 + Math.floor(rnd(i, 1) * 3);
+      const count = 2 + Math.floor(rnd(n, 1) * 3);
       const flash = Math.floor(age / 100);
       if (flash < count && age - flash * 100 < 55) {
-        const angle = (30 + rnd(i, flash + 2) * 147) * (rnd(i, flash + 9) < 0.5 ? 1 : -1) * Math.PI / 180;
-        const shift = 0.04 + rnd(i, flash + 17) * 0.18, dir = rnd(i, flash + 23) * Math.PI * 2;
+        const angle = (30 + rnd(n, flash + 2) * 147) * (rnd(n, flash + 9) < 0.5 ? 1 : -1) * Math.PI / 180;
+        const shift = 0.04 + rnd(n, flash + 17) * 0.18, dir = rnd(n, flash + 23) * Math.PI * 2;
         const width = Math.max(1, Number(s.outline_width_dp) || 2), ins = width / 2;
         const radius = Math.max(0, Math.min(r, hw, hh) - ins), iw = Math.max(0, hw - ins), ih = Math.max(0, hh - ins);
         ctx.lineWidth = width;
@@ -315,7 +319,7 @@
         ctx.stroke();
         ctx.rotate(-angle);
         box(ctx, Math.cos(dir) * shift * hw * 2 - iw, Math.sin(dir) * shift * hh * 2 - ih, iw * 2, ih * 2, radius);
-        ctx.strokeStyle = TK.css(tapColor(m, i * 5 + flash, effect));
+        ctx.strokeStyle = TK.css(tapColor(m, n * 5 + flash, effect));
         ctx.stroke();
       }
     } else if (effect === 'ghost') {
@@ -323,8 +327,8 @@
       const second = age >= 540;
       const q = (second ? age - 540 : age) / 500;
       if (q < 1 && age >= 0) {
-        const main = mainColor(m, s.neon_color, i), other = secondColor(m, i) || main;
-        const colored = rnd(i, second ? 53 : 47) < 0.5;
+        const main = mainColor(m, s.neon_color, n), other = secondColor(m, n) || main;
+        const colored = rnd(n, second ? 53 : 47) < 0.5;
         const d = ctx.getTransform().a, pad = 18;
         const w = (hw + pad) * 2, h = (hh + pad) * 2;
         TK.shader(ctx, 'ghost', cx - hw - pad, cy - hh - pad, w, h, 0, 0, {
@@ -333,17 +337,37 @@
         });
       }
     } else if (effect === 'pop' && age < 830) {
-      popSparks(ctx, m, i, age, cx, cy, hw, hh, tapColor(m, i, effect));
+      popSparks(ctx, m, n, age, cx, cy, hw, hh, tapColor(m, n, effect));
     } else if (effect === 'cut' && age < 420) {
       const filled = !!(s.custom_key || s.theme !== 'custom' || s.key_color2);
-      cutHalves(ctx, m, k, i, age / 420, cx, cy, hw, hh, filled);
+      cutHalves(ctx, m, k, n, age / 420, cx, cy, hw, hh, filled);
     }
     ctx.restore();
   }
 
+  function effectOf(s) { return s.key_glow === false ? 'none' : s.tap_effect || 'neon'; }
+
+  // Bublina s pismenem nad stisknutou klavesou; `radius` = velikost (ctverecky 13).
+  function bubble(ctx, m, k, radius) {
+    const s = m.s, size = radius || 13;
+    const bx = k.x + k.w / 2, by = Math.max(size, k.y - size + 3);
+    const bg = TK.col(TK.local(m, bx).s.popup_color, TK.mix(m.th.key, [128, 128, 128], 0.35));
+    ctx.fillStyle = TK.css(bg);
+    ctx.beginPath();
+    ctx.arc(bx, by, size, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.font = TK.fontCss(s, s.label_weight, 17 * size / 13);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = TK.luminance(bg) > 0.55 ? '#111113' : '#fff';
+    ctx.fillText(k.c, bx, by + 1);
+  }
+
+  TK.tap = { key: tapKey, over: tapOver, bubble: bubble, effect: effectOf };
+
   function drawTap(ctx, m, now) {
     const s = m.s;
-    const effect = s.key_glow === false ? 'none' : s.tap_effect || 'neon';
+    const effect = effectOf(s);
     const t = now % TAP_CYCLE;
     const fx = new Map();
     const count = Math.min(9, Math.floor(t / TAP_STEP) + 1);
@@ -356,19 +380,7 @@
       const k = m.L.keys[i];
       tapOver(ctx, m, k, i, age, effect, fx.get(i));
       // Bublina s pismenem nad prave stisknutou klavesou.
-      if (s.key_popup && age < 220) {
-        const bx = k.x + k.w / 2, by = k.y - 10;
-        const bg = TK.col(TK.local(m, bx).s.popup_color, TK.mix(m.th.key, [128, 128, 128], 0.35));
-        ctx.fillStyle = TK.css(bg);
-        ctx.beginPath();
-        ctx.arc(bx, Math.max(13, by), 13, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.font = TK.fontCss(s, s.label_weight, 17);
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillStyle = TK.luminance(bg) > 0.55 ? '#111113' : '#fff';
-        ctx.fillText(k.c, bx, Math.max(13, by) + 1);
-      }
+      if (s.key_popup && age < 220) bubble(ctx, m, k);
     }
   }
 

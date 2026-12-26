@@ -142,13 +142,43 @@
     by.appendChild(document.createTextNode(' · ' + TG.relativeDate(item.created_at)));
     main.appendChild(by);
     head.appendChild(main);
+    const pills = make('div', 'card-pills');
     const effect = TG.effectName(item.style);
     if (effect) {
       const pill = make('span', 'effect-pill', effect);
       pill.title = 'Efekt po klepnutí';
-      head.appendChild(pill);
+      pills.appendChild(pill);
     }
+    const font = TG.fontPill(item);
+    if (font) pills.appendChild(font);
+    if (pills.firstChild) head.appendChild(pills);
     return head;
+  };
+
+  /* -------------------------------------------------------- vlastni pismo */
+
+  TG.hasOwnFont = function (item) { return !!(item && (item.font_name || item.font_url)); };
+
+  TG.fontPill = function (item) {
+    if (!TG.hasOwnFont(item)) return null;
+    const pill = document.createElement('span');
+    pill.className = 'effect-pill';
+    pill.textContent = 'Vlastní písmo';
+    return pill;
+  };
+
+  TG.FONT_URL_ERROR = 'Odkaz na písmo musí být celá adresa začínající https://.';
+
+  // Stejna pravidla jako fontLink() v server.js; prazdny odkaz je v poradku.
+  TG.fontUrlOk = function (value) {
+    const text = String(value || '').trim();
+    if (!text) return true;
+    if (text.length > 300 || !/^https:\/\//i.test(text)) return false;
+    let url;
+    try { url = new URL(text); } catch (err) { return false; }
+    const host = url.hostname.replace(/\.$/, '');
+    return !url.username && !url.password && url.href.length <= 300 && host.indexOf('.') > 0 &&
+      !/^[\d.]+$/.test(host) && host.charAt(0) !== '[' && !/(^|\.)localhost$/.test(host);
   };
 
   /* -------------------------------------------------------- kod z adresy */
@@ -255,7 +285,7 @@
     }
     TG.toast(
       ok
-        ? 'Zkopírováno. V Tomovnici: Záloha a obnovení → Zadat kód.'
+        ? 'Zkopírováno. V Tomovnici: Vzhled a rozložení → Vložit kód.'
         : 'Kopírování se nepovedlo. Označ kód a zkopíruj ho ručně.',
       ok ? 'success' : 'error'
     );
@@ -333,7 +363,10 @@
 
   // Nahled se kresli primo z kodu; bez nej radeji nic nevymyslime.
   TG.keyboardPreview = function (item) {
-    if (item && item.style && window.TK) return window.TK.combo(window.TK.card(item.style, item.title), item.style);
+    if (item && item.style && window.TK) {
+      const card = window.TK.liveCard || window.TK.card;
+      return window.TK.combo(card(item.style, item.title), item.style);
+    }
     const box = document.createElement('div');
     box.className = 'no-preview';
     box.textContent = 'Náhled z kódu není k dispozici';
@@ -429,7 +462,7 @@
     host.innerHTML =
       '<div class="container header-row">' +
         '<a class="brand" href="/">' +
-          '<span class="logo" aria-hidden="true">' + new Array(10).join('<i></i>') + '</span>' +
+          '<img class="logo" src="/img/ikona.png" width="36" height="36" alt="">' +
           '<span class="brand-name">Tomovnice</span><span class="brand-badge">Galerie</span></a>' +
         '<nav class="head-nav" aria-label="Hlavní navigace">' +
           ['explore', 'trend', 'new', 'creators', 'fav'].map(navLink).join('') +

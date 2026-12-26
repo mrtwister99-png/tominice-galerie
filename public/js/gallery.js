@@ -462,12 +462,29 @@
     return btn;
   }
 
+  // Odkaz na vlastni pismo od autora; cil se nastavi jen pro https.
+  function fontLink(item) {
+    const url = String(item.font_url || '');
+    if (url.indexOf('https://') !== 0) return null;
+    let host = '';
+    try { host = new URL(url).host; } catch (err) { return null; }
+    const box = element('div', 'font-link');
+    const link = element('a', 'btn btn-secondary btn-small', 'Stáhnout písmo ↗');
+    link.href = url;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer nofollow ugc';
+    box.appendChild(link);
+    box.appendChild(element('p', 'form-note', 'Odkaz přidal autor a vede na ' + host + '. V ukázce je systémové písmo.'));
+    return box;
+  }
+
   // "Co design obsahuje": dvojice nazev a hodnota.
-  function contents(style) {
+  function contents(item) {
+    const style = item.style;
     const s = window.TK.model(style).s;
     const list = element('dl', 'facts');
     [
-      ['Písmo', window.TK.fontName(s)],
+      ['Písmo', TG.hasOwnFont(item) ? item.font_name || 'Vlastní' : window.TK.fontName(s)],
       ['Efekt po kliknutí', s.key_glow === false ? 'vypnutý' : TG.effectName(style)],
       ['Stopa', s.swipe_trail ? TRAILS[s.trail_style] || s.trail_style : 'vypnutá'],
       ['Úspěšné slovo', s.swipe_glow === false ? 'bez animace' : ANIMS[s.glow_style] || s.glow_style],
@@ -528,7 +545,7 @@
     canvas.setAttribute('role', 'img');
     canvas.setAttribute('aria-label', 'Klávesnice na zkoušku klepání');
     box.appendChild(canvas);
-    box.appendChild(element('p', 'form-note', 'Ukázka klepání v barvách vzhledu. Psaní tahem ani efekty aplikace tady nezkoušíš.'));
+    box.appendChild(element('p', 'form-note', 'Klepni na klávesu nebo přejeď prstem přes písmena a uvidíš efekty vzhledu. Tah tu slovo nepíše, jen ukazuje stopu a animaci.'));
     tryout = window.TK.tryout(canvas, style, function (key) {
       if (key === '\b') field.value = Array.from(field.value).slice(0, -1).join('');
       else if (field.value.length + key.length <= 280) field.value += key;
@@ -659,33 +676,38 @@
     if (!me || me.id !== item.user_id) actions.appendChild(makeFollowButton(item.nickname, item.author_followed));
     body.appendChild(actions);
 
+    // Snimek hned za akcemi: u vlastniho pisma je to jedine misto, kde je videt.
+    if (item.image_path) {
+      body.appendChild(element('h3', 'label', TG.hasOwnFont(item) ? 'Takhle vypadá s vlastním písmem' : 'Snímek od autora'));
+      const img = element('img', 'shot');
+      img.src = item.image_path;
+      img.alt = 'Snímek klávesnice ' + item.title;
+      body.appendChild(img);
+    }
+
     if (item.style) {
       const columns = element('div', 'detail-columns');
       const left = element('div', '');
       left.appendChild(element('h3', 'label', 'Co design obsahuje'));
-      left.appendChild(contents(item.style));
+      left.appendChild(contents(item));
       const right = element('div', '');
       right.appendChild(element('h3', 'label', 'Paleta barev'));
       right.appendChild(palette(item.style));
       columns.appendChild(left);
       columns.appendChild(right);
       body.appendChild(columns);
-      if (!window.TK.fontAvailable(window.TK.model(item.style).s)) {
+      if (!TG.hasOwnFont(item) && !window.TK.fontAvailable(window.TK.model(item.style).s)) {
         body.appendChild(element('p', 'form-note', 'Písmo tohoto vzhledu je v náhledu nahrazené systémovým.'));
       }
+    } else if (TG.hasOwnFont(item)) {
+      body.appendChild(element('p', 'form-note', 'Vlastní písmo: ' + (item.font_name || 'bez názvu')));
     }
+    const link = fontLink(item);
+    if (link) body.appendChild(link);
 
     body.appendChild(element('h3', 'label', 'Jak použít'));
-    body.appendChild(element('p', 'form-note', 'V Tomovnici: Záloha a obnovení → Zadat kód → vlož → Použít kód.'));
+    body.appendChild(element('p', 'form-note', 'V Tomovnici: Vzhled a rozložení → Vložit kód → Použít kód.'));
     body.appendChild(element('div', 'code-box', item.code));
-
-    if (item.image_path) {
-      body.appendChild(element('h3', 'label', 'Snímek od autora'));
-      const img = element('img', 'shot');
-      img.src = item.image_path;
-      img.alt = 'Snímek klávesnice ' + item.title;
-      body.appendChild(img);
-    }
 
     if (item.style && window.TK.tryout) body.appendChild(makeTryout(item.style));
 

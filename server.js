@@ -135,7 +135,9 @@ if (!columns.includes('featured_rank')) db.exec('ALTER TABLE keyboards ADD COLUM
 // Popis, stitky, pocet zkopirovani a vlastnosti vzhledu pro filtry.
 [
   ['description', 'TEXT'], ['tags', "TEXT NOT NULL DEFAULT ''"], ['copy_count', 'INTEGER NOT NULL DEFAULT 0'],
-  ['tone', 'TEXT'], ['layout', 'TEXT'], ['num_row', 'INTEGER'], ['tap_effect', 'TEXT']
+  ['tone', 'TEXT'], ['layout', 'TEXT'], ['num_row', 'INTEGER'], ['tap_effect', 'TEXT'],
+  // Vlastni pismo autora: jen nazev a odkaz, soubor se nenahrava.
+  ['font_name', 'TEXT'], ['font_url', 'TEXT']
 ].forEach(function (col) {
   if (!columns.includes(col[0])) db.exec('ALTER TABLE keyboards ADD COLUMN ' + col[0] + ' ' + col[1]);
 });
@@ -317,6 +319,21 @@ function cleanText(value, max) {
   return value.replace(/[\u0000-\u001F\u007F\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, '').trim().slice(0, max);
 }
 
+const FONT_URL_ERROR = 'Odkaz na písmo musí být celá adresa začínající https://.';
+
+/** Odkaz na pismo: '' = nevyplneno, null = neplatny. Jen https na verejnou domenu. */
+function fontLink(value) {
+  const text = typeof value === 'string' ? value.trim() : '';
+  if (!text) return '';
+  if (text.length > 300 || !/^https:\/\//i.test(text)) return null;
+  let url;
+  try { url = new URL(text); } catch (err) { return null; }
+  if (url.protocol !== 'https:' || url.username || url.password || url.href.length > 300) return null;
+  const host = url.hostname.replace(/\.$/, '');
+  if (!host.includes('.') || net.isIP(host) || host.startsWith('[') || /(^|\.)localhost$/.test(host)) return null;
+  return url.href;
+}
+
 /** Pripona podle prvnich bajtu souboru; null = neni to PNG ani JPG. */
 function imageExt(filePath) {
   let fd;
@@ -440,6 +457,7 @@ app.use(function (req, res, next) {
     if (row) {
       if (row.expires_at > Date.now()) {
         req.user = { id: row.user_id, nickname: row.nickname };
+        req.sessionHash = sha256(token);
       } else {
         db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(sha256(token));
       }
@@ -463,7 +481,7 @@ const storage = multer.diskStorage({
 
 const upload = multer({
   storage: storage,
-  limits: { fileSize: 2 * 1024 * 1024, files: 1, fields: 5, fieldSize: 16 * 1024, parts: 8 },
+  limits: { fileSize: 2 * 1024 * 1024, files: 1, fields: 7, fieldSize: 16 * 1024, parts: 10 },
   fileFilter: function (req, file, cb) {
     if (file.mimetype === 'image/jpeg' || file.mimetype === 'image/png') return cb(null, true);
     cb(new Error('Obrázek musí být JPG nebo PNG.'));
@@ -606,7 +624,6 @@ app.post('/api/recover', async function (req, res, next) {
 app.post('/api/change-password', requireUser, async function (req, res, next) {
   try {
   const body = req.body || {};
-  const oldPassword = typeof body.oldPassword === 'string' ? body.oldPassword : '';
   const password = typeof body.password === 'string' ? body.password : '';
   const password2 = typeof body.password2 === 'string' ? body.password2 : '';
 
@@ -614,12 +631,12 @@ app.post('/api/change-password', requireUser, async function (req, res, next) {
   if (password !== password2) return fail(res, 400, 'Hesla se neshodují.');
   if (tooMany('change|' + req.user.id, 10, HOUR)) return fail(res, 429, TOO_MANY);
 
-  const user = db.prepare('SELECT id, password_hash FROM users WHERE id = ?').get(req.user.id);
-  if (!user || !(await verifySecret(oldPassword, user.password_hash))) {
-    return fail(res, 400, 'Současné heslo nesedí.');
-  }
-
-  db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(await hashSecret(password), req.user.id);
+  const hash = await hashSecret(password);
+  // Ostatni zarizeni se odhlasi, tahle relace zustane.
+  transaction(function () {
+    db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hash, req.user.id);
+    db.prepare('DELETE FROM sessions WHERE user_id = ? AND token_hash != ?').run(req.user.id, req.sessionHash);
+  })();
   res.json({ ok: true });
   } catch (err) {
     next(err);
@@ -644,6 +661,8 @@ function mapKeyboard(row) {
     tags: String(row.tags || '').split(',').filter(Boolean),
     code: row.code,
     image_path: row.image_path,
+    font_name: row.font_name || '',
+    font_url: row.font_url || '',
     created_at: row.created_at,
     star_count: row.star_count,
     copy_count: row.copy_count || 0,
@@ -832,8 +851,11 @@ app.post('/api/keyboards', requireUser, function (req, res, next) {
   const code = extractToken(body.code);
   const description = cleanText(body.description, 300);
   const tags = parseTags(body.tags);
+  const fontName = cleanText(body.font_name, 40);
+  const fontUrl = fontLink(body.font_url);
 
   if (title.length < 1 || title.length > 40) return reject(400, 'Název klávesnice musí mít 1-40 znaků.');
+  if (fontUrl === null) return reject(400, FONT_URL_ERROR);
   const style = code && code.length <= 10000 ? decodeStyle(code) : null;
   if (!style) return reject(400, 'Tohle není platný kód z Tomovnice (začíná NICE1-).');
 
@@ -858,15 +880,15 @@ app.post('/api/keyboards', requireUser, function (req, res, next) {
 
   const t = styleTraits(style);
   const info = db.prepare(
-    'INSERT INTO keyboards (user_id, title, code, image_path, created_at, star_count, style_json, description, tags, tone, layout, num_row, tap_effect) ' +
-    'VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)'
+    'INSERT INTO keyboards (user_id, title, code, image_path, created_at, star_count, style_json, description, tags, tone, layout, num_row, tap_effect, font_name, font_url) ' +
+    'VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
   ).run(req.user.id, title, code, imagePath, Date.now(), JSON.stringify(style), description, storeTags(tags),
-    t.tone, t.layout, t.num_row, t.tap_effect);
+    t.tone, t.layout, t.num_row, t.tap_effect, fontName, fontUrl);
 
   res.status(201).json({ id: info.lastInsertRowid, message: 'Klávesnice přidána!' });
 });
 
-// Uprava vlastni klavesnice: nazev, popis, stitky a obrazek (kod zustava, ten se meni novou klavesnici).
+// Uprava vlastni klavesnice: nazev, popis, stitky, pismo a obrazek (kod zustava, ten se meni novou klavesnici).
 app.put('/api/keyboards/:id', requireUser, function (req, res, next) {
   upload.single('image')(req, res, function (err) {
     if (err) {
@@ -883,7 +905,7 @@ app.put('/api/keyboards/:id', requireUser, function (req, res, next) {
   };
 
   const id = Number(req.params.id);
-  const row = db.prepare('SELECT id, user_id, image_path FROM keyboards WHERE id = ?').get(id);
+  const row = db.prepare('SELECT id, user_id, image_path, font_name, font_url FROM keyboards WHERE id = ?').get(id);
   if (!row) return reject(404, 'Klávesnice neexistuje.');
   if (row.user_id !== req.user.id) return reject(403, 'Tuto klávesnici nemůžeš upravit.');
 
@@ -892,6 +914,10 @@ app.put('/api/keyboards/:id', requireUser, function (req, res, next) {
   if (title.length < 1 || title.length > 40) return reject(400, 'Název klávesnice musí mít 1-40 znaků.');
   const description = cleanText(body.description, 300);
   const tags = parseTags(body.tags);
+  // Kdyz pole o pismu vubec neprijdou, zustane, co tam bylo.
+  const fontName = body.font_name === undefined ? row.font_name || '' : cleanText(body.font_name, 40);
+  const fontUrl = body.font_url === undefined ? row.font_url || '' : fontLink(body.font_url);
+  if (fontUrl === null) return reject(400, FONT_URL_ERROR);
 
   let imagePath = row.image_path;
   let oldImage = null;
@@ -916,10 +942,10 @@ app.put('/api/keyboards/:id', requireUser, function (req, res, next) {
     imagePath = '/uploads/' + name;
   }
 
-  db.prepare('UPDATE keyboards SET title = ?, description = ?, tags = ?, image_path = ? WHERE id = ?')
-    .run(title, description, storeTags(tags), imagePath, id);
+  db.prepare('UPDATE keyboards SET title = ?, description = ?, tags = ?, image_path = ?, font_name = ?, font_url = ? WHERE id = ?')
+    .run(title, description, storeTags(tags), imagePath, fontName, fontUrl, id);
   if (oldImage && oldImage !== imagePath) removeUpload(oldImage);
-  res.json({ ok: true, title: title, description: description, tags: tags, image_path: imagePath });
+  res.json({ ok: true, title: title, description: description, tags: tags, image_path: imagePath, font_name: fontName, font_url: fontUrl });
 });
 
 app.delete('/api/keyboards/:id', requireUser, function (req, res) {

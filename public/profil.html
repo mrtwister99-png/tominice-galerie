@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Můj profil – Galerie Tomovnice</title>
 <meta name="robots" content="noindex">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231B1B1F'/%3E%3Cpath d='M18 4 9 18h6l-2 10 10-15h-6z' fill='%230080FF'/%3E%3C/svg%3E">
+<link rel="icon" type="image/png" href="/img/ikona.png">
 <meta name="theme-color" content="#451515">
-<link rel="stylesheet" href="/css/style.css?v=21">
+<link rel="stylesheet" href="/css/style.css?v=22">
 </head>
 <body>
 <header id="site-header"></header>
@@ -109,13 +109,22 @@
         <div id="edit-tags" role="group" aria-labelledby="edit-tags-label"></div>
       </div>
       <div class="field">
-        <label for="edit-image">Obrázek klávesnice</label>
+        <label for="edit-font-name">Název písma (vlastní písmo)</label>
+        <input type="text" id="edit-font-name" name="font_name" maxlength="40" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="edit-font-url">Odkaz na písmo</label>
+        <input type="url" id="edit-font-url" name="font_url" maxlength="300" placeholder="https://…" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <p class="hint">Písmo se nenahrává, lidé si ho stáhnou z odkazu sami. V ukázce bude systémové písmo, proto přidej i snímek klávesnice. Odkazuj na stránku, kde se písmo smí stáhnout.</p>
+      </div>
+      <div class="field">
+        <label for="edit-image">Snímek klávesnice</label>
         <div id="edit-image-current" class="file-preview" hidden>
           <img id="edit-image-img" alt="Současný obrázek">
         </div>
         <label class="check" id="edit-remove-wrap" hidden><input type="checkbox" id="edit-remove"> Odstranit obrázek</label>
         <input type="file" id="edit-image" name="image" accept="image/png,image/jpeg">
-        <p class="hint">JPG nebo PNG, max 2 MB. Nový obrázek nahradí starý. Kód klávesnice se upravit nedá – přidej novou klávesnici.</p>
+        <p class="hint">PNG nebo JPG, nejvýš 2 MB. Nový obrázek nahradí starý. V Tomovnici ho uložíš přes Sdílet → Uložit snímek do telefonu. Kód klávesnice se upravit nedá – přidej novou klávesnici.</p>
       </div>
       <p class="form-error" role="alert"></p>
       <button class="btn btn-primary" type="submit">Uložit změny</button>
@@ -128,10 +137,6 @@
     <button type="button" class="modal-close" data-close aria-label="Zavřít">×</button>
     <h2 id="password-title">Změnit heslo</h2>
     <form id="form-password" class="form" novalidate>
-      <div class="field">
-        <label for="pw-old">Současné heslo</label>
-        <input type="password" id="pw-old" name="oldPassword" autocomplete="current-password" required>
-      </div>
       <div class="field">
         <label for="pw-new">Nové heslo</label>
         <input type="password" id="pw-new" name="password" autocomplete="new-password" maxlength="50" required>
@@ -153,11 +158,11 @@
   </div>
 </footer>
 
-<script src="/js/kb.js?v=15" defer></script>
-<script src="/js/kb-swipe.js?v=14" defer></script>
+<script src="/js/kb.js?v=16" defer></script>
+<script src="/js/kb-swipe.js?v=15" defer></script>
 <script src="/js/kb-fx.js?v=13" defer></script>
-<script src="/js/kb-mini.js?v=14" defer></script>
-<script src="/js/common.js?v=17" defer></script>
-<script src="/js/profil.js?v=16" defer></script>
+<script src="/js/kb-mini.js?v=15" defer></script>
+<script src="/js/common.js?v=18" defer></script>
+<script src="/js/profil.js?v=17" defer></script>
 </body>
 </html>

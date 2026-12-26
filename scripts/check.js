@@ -42,6 +42,81 @@ function freePort() {
   });
 }
 
+// Registrace, klavesnice s vlastnim pismem, uprava a zmena hesla.
+async function checkAccount(base) {
+  const call = async function (method, route, cookie, body, headers) {
+    const opts = { method: method, headers: Object.assign({}, headers), redirect: 'manual', signal: AbortSignal.timeout(15000) };
+    if (cookie) opts.headers.cookie = cookie;
+    if (body instanceof FormData) opts.body = body;
+    else if (body) {
+      opts.headers['content-type'] = 'application/json';
+      opts.body = JSON.stringify(body);
+    }
+    const res = await fetch(base + route, opts);
+    const set = res.headers.get('set-cookie');
+    return { status: res.status, cookie: set ? set.split(';')[0] : '', data: await res.json() };
+  };
+  const form = function (fields) {
+    const body = new FormData();
+    Object.keys(fields).forEach(function (key) { body.append(key, fields[key]); });
+    return body;
+  };
+
+  const oldPass = 'Heslo-123a', newPass = 'Nove-heslo-456';
+  const reg = await call('POST', '/api/register', '', { nickname: 'zkouska', password: oldPass, password2: oldPass });
+  assert.strictEqual(reg.status, 201, 'registrace');
+  const mine = reg.cookie;
+
+  const fields = {
+    title: 'S pismem', code: seeds[0].code, description: 'popis', tags: 'retro',
+    font_name: 'Moje pismo', font_url: ' https://example.com/pismo '
+  };
+  const full = form(fields);
+  full.append('image', new Blob([Buffer.from([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10])], { type: 'image/png' }), 's.png');
+  const added = await call('POST', '/api/keyboards', mine, full);
+  assert.strictEqual(added.status, 201, 'pridani: ' + added.data.error);
+
+  const bad = ['http://example.com/a', 'javascript:alert(1)', 'https://127.0.0.1/a', 'https://2130706433/', 'https://[::1]/a',
+    'https://localhost/a', 'https://intranet/a', 'https://jmeno:heslo@example.com/', 'https:example.com', 'ftp://example.com/',
+    'https://example.com/' + 'a'.repeat(300)];
+  for (const url of bad) {
+    const res = await call('POST', '/api/keyboards', mine, form(Object.assign({}, fields, { font_url: url })));
+    assert.strictEqual(res.status, 400, url);
+    assert.ok(/Odkaz na písmo/.test(res.data.error), url);
+    const put = await call('PUT', '/api/keyboards/' + added.data.id, mine, form({ title: 'S pismem', font_url: url }));
+    assert.strictEqual(put.status, 400, 'uprava ' + url);
+  }
+
+  let item = (await call('GET', '/api/profile', mine)).data.keyboards[0];
+  assert.strictEqual(item.font_name, 'Moje pismo');
+  assert.strictEqual(item.font_url, 'https://example.com/pismo');
+  assert.ok(item.image_path, 'snimek');
+
+  const edit = await call('PUT', '/api/keyboards/' + item.id, mine,
+    form({ title: 'Upraveno', description: '', tags: '', removeImage: '1', font_name: '', font_url: 'https://fonts.example.org/x' }));
+  assert.strictEqual(edit.status, 200, 'uprava');
+  item = (await call('GET', '/api/profile', mine)).data.keyboards[0];
+  assert.deepStrictEqual([item.title, item.font_name, item.font_url, item.image_path],
+    ['Upraveno', '', 'https://fonts.example.org/x', null]);
+  // Bez poli o pismu se pismo nemeni.
+  await call('PUT', '/api/keyboards/' + item.id, mine, form({ title: 'Znovu' }));
+  item = (await call('GET', '/api/profile', mine)).data.keyboards[0];
+  assert.strictEqual(item.font_url, 'https://fonts.example.org/x');
+
+  const other = (await call('POST', '/api/login', '', { nickname: 'zkouska', password: oldPass })).cookie;
+  assert.strictEqual((await call('GET', '/api/profile', other)).status, 200);
+  const change = { password: newPass, password2: newPass };
+  assert.strictEqual((await call('POST', '/api/change-password', '', change)).status, 401);
+  assert.strictEqual((await call('POST', '/api/change-password', mine, change, { origin: 'https://cizi.example' })).status, 403);
+  assert.strictEqual((await call('POST', '/api/change-password', mine, { password: 'kratke', password2: 'kratke' })).status, 400);
+  assert.strictEqual((await call('POST', '/api/change-password', mine, change, { origin: base })).status, 200, 'zmena hesla');
+  assert.strictEqual((await call('GET', '/api/profile', other)).status, 401, 'jina relace');
+  assert.strictEqual((await call('GET', '/api/me', other)).data.user, null);
+  assert.strictEqual((await call('GET', '/api/profile', mine)).status, 200, 'tahle relace');
+  assert.strictEqual((await call('POST', '/api/login', '', { nickname: 'zkouska', password: oldPass })).status, 401);
+  assert.strictEqual((await call('POST', '/api/login', '', { nickname: 'zkouska', password: newPass })).status, 200);
+}
+
 // Spusti server nad docasnou slozkou dat, zkusi trasy a vse uklidi. Ziva data se nedotkne.
 async function checkServer() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tg-check-'));
@@ -86,6 +161,9 @@ async function checkServer() {
     assert.ok(!/dia[m]/i.test(home.text), 'titulni stranka');
     // Neprihlaseneho posle /pridat na prihlaseni.
     assert.strictEqual((await get('/pridat')).status, 302);
+    assert.strictEqual((await get('/img/ikona.png')).status, 200, 'ikona');
+
+    await checkAccount('http://127.0.0.1:' + port);
   } finally {
     if (child.exitCode === null) child.kill();
     await closed;

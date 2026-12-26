@@ -34,6 +34,10 @@
   let fromApp = '';   // kod, ktery prisel z adresy
   const descInput = document.getElementById('kb-desc');
   const descCount = document.getElementById('desc-count');
+  const fontBox = document.getElementById('font-box');
+  const fontName = document.getElementById('kb-font-name');
+  const fontUrl = document.getElementById('kb-font-url');
+  const fontNote = document.getElementById('font-note');
   const tagPicker = TG.tagPicker(document.getElementById('kb-tags'), []);
   descInput.addEventListener('input', function () { descCount.textContent = descInput.value.length + ' / 300'; });
 
@@ -102,8 +106,10 @@
     const data = validate();
     const style = await decode(data.code);
     const item = {
-      title: data.title, nickname: user ? user.nickname : '', created_at: Date.now(), style: style
+      title: data.title, nickname: user ? user.nickname : '', created_at: Date.now(), style: style,
+      font_name: fontName.value.trim(), font_url: fontUrl.value.trim()
     };
+    fontNote.hidden = !TG.hasOwnFont(item) || !!(fileInput.files && fileInput.files[0]);
     const card = document.createElement('article');
     card.className = 'card manage-card';
     const media = document.createElement('div');
@@ -157,11 +163,13 @@
     if (upTo < 2) return null;
     if (!data.title) return [2, 'Zadej název klávesnice.', titleInput];
     if (data.title.length > 40) return [2, 'Název může mít nejvýš 40 znaků.', titleInput];
+    if (!TG.fontUrlOk(fontUrl.value)) return [2, TG.FONT_URL_ERROR, fontUrl];
     return null;
   }
 
   function fail(found) {
     showStep(found[0]);
+    if (found[2] === fontUrl) fontBox.open = true;
     errorEl.textContent = found[1];
     if (found[2]) found[2].focus();
   }
@@ -257,6 +265,8 @@
       body.append('code', data.code);
       body.append('description', descInput.value.trim());
       body.append('tags', tagPicker.get().join(','));
+      body.append('font_name', fontName.value.trim());
+      body.append('font_url', fontUrl.value.trim());
       const file = fileInput.files && fileInput.files[0];
       if (file) body.append('image', file);
 
@@ -270,7 +280,7 @@
     } catch (err) {
       // Zpatky na krok, ktereho se chyba serveru tyka.
       if (/kód/i.test(err.message)) showStep(1);
-      else if (/název|obráz/i.test(err.message)) showStep(2);
+      else if (/název|obráz|písm/i.test(err.message)) showStep(2);
       errorEl.textContent = err.message;
       submitBtn.textContent = original;
       submitBtn.disabled = false;

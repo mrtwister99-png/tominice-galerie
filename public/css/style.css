@@ -37,8 +37,7 @@ section { scroll-margin-top: calc(var(--head-h) + 8px); }
 }
 .header-row { display: flex; align-items: center; gap: 12px; min-height: 64px; padding-top: 8px; padding-bottom: 8px; }
 .brand { display: flex; align-items: center; gap: 8px; text-decoration: none; flex: none; }
-.logo { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; width: 36px; height: 36px; padding: 7px; border-radius: 11px; background: var(--accent); }
-.logo i { background: #FFFFFFE6; border-radius: 2px; }
+.logo { display: block; width: 36px; height: 36px; border-radius: 11px; object-fit: cover; background: #FFFFFF; }
 .brand-name { font-size: 19px; font-weight: 800; letter-spacing: -.01em; }
 .brand-badge { font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--link); border: 1px solid #8CC8FF66; border-radius: 999px; padding: 2px 8px; }
 .head-nav { display: flex; gap: 2px; margin-left: 8px; }
@@ -147,12 +146,17 @@ article.card {
 article.card:hover, article.card:focus-visible { border-color: var(--accent); transform: translateY(-3px); }
 article.manage-card { cursor: default; }
 .card-body { display: flex; flex: 1; flex-direction: column; gap: 8px; padding: 12px 4px 2px; }
-.card-head { display: flex; align-items: flex-start; gap: 10px; }
+.card-head { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; }
 .card-title-row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-.card-who { flex: 1; min-width: 0; }
+.card-who { flex: 1 1 140px; min-width: 0; }
 .card-title { margin: 0; overflow-wrap: anywhere; }
 .card-author { margin: 2px 0 0; overflow-wrap: anywhere; }
 .effect-pill { flex: none; font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; background: var(--field); border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; }
+.card-pills { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: none; margin-left: auto; }
+.font-link { margin: 10px 0; }
+.font-link .form-note { margin: 6px 0 0; overflow-wrap: anywhere; }
+.own-font summary { cursor: pointer; font-size: 14px; font-weight: 700; padding: 8px 0; }
+.own-font .form { margin-top: 6px; }
 .card-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: auto; padding-top: 4px; }
 .card-foot .btn { border-radius: 999px; min-height: 40px; }
 .card-foot .btn-compact { padding: 0 12px; }
@@ -227,7 +231,7 @@ article.manage-card { cursor: default; }
 .btn-fav.is-fav { color: #FF8AB5; border-color: #FF8AB5; }
 .form { display: flex; flex-direction: column; gap: 14px; }
 .field label { display: block; font-size: 14px; font-weight: 700; margin-bottom: 6px; }
-input[type="text"], input[type="password"], textarea {
+input[type="text"], input[type="password"], input[type="url"], textarea {
   width: 100%; background: var(--field); color: var(--text); border: 1.5px solid transparent; border-radius: 14px;
   padding: 12px; font-family: inherit; font-size: 16px;
 }
@@ -332,6 +336,7 @@ dialog.modal::backdrop { background: rgba(0, 0, 0, .7); }
 #card-preview { display: flex; justify-content: center; }
 #card-preview article.card { width: 100%; max-width: 420px; background: var(--field); transform: none; }
 #card-preview .effect-pill { background: var(--card); }
+#font-note { margin: 0; }
 .profile-hero { display: flex; align-items: center; gap: 16px; margin: 28px 0 16px; }
 .profile-hero h1 { margin: 0; font-size: clamp(26px, 5vw, 36px); overflow-wrap: anywhere; min-width: 0; }
 .profile-sub { color: var(--dim-bg); margin: 4px 0 0; }

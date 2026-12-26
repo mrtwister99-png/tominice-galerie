@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Přidat klávesnici – Galerie Tomovnice</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231B1B1F'/%3E%3Cpath d='M18 4 9 18h6l-2 10 10-15h-6z' fill='%230080FF'/%3E%3C/svg%3E">
+<link rel="icon" type="image/png" href="/img/ikona.png">
 <meta name="theme-color" content="#451515">
-<link rel="stylesheet" href="/css/style.css?v=21">
+<link rel="stylesheet" href="/css/style.css?v=22">
 </head>
 <body>
 <header id="site-header"></header>
@@ -64,10 +64,25 @@
           <div id="kb-tags" role="group" aria-labelledby="tags-label"></div>
         </div>
 
+        <details class="own-font" id="font-box">
+          <summary>Mám vlastní písmo</summary>
+          <div class="form">
+            <div class="field">
+              <label for="kb-font-name">Název písma</label>
+              <input type="text" id="kb-font-name" name="font_name" maxlength="40" autocomplete="off">
+            </div>
+            <div class="field">
+              <label for="kb-font-url">Odkaz na písmo</label>
+              <input type="url" id="kb-font-url" name="font_url" maxlength="300" placeholder="https://…" autocomplete="off" autocapitalize="off" spellcheck="false">
+              <p class="hint">Písmo se nenahrává, lidé si ho stáhnou z odkazu sami. V ukázce bude systémové písmo, proto přidej i snímek klávesnice. Odkazuj na stránku, kde se písmo smí stáhnout.</p>
+            </div>
+          </div>
+        </details>
+
         <div class="field">
-          <label for="kb-image">Nahrát obrázek klávesnice (nepovinné)</label>
+          <label for="kb-image">Snímek klávesnice (nepovinné)</label>
           <input type="file" id="kb-image" name="image" accept="image/png,image/jpeg">
-          <p class="hint">JPG nebo PNG, max 2 MB. Fotka JPG může obsahovat polohu, raději nahraj PNG snímek obrazovky. Nahraj jen samotnou klávesnici, bez zbytku displeje.</p>
+          <p class="hint">PNG nebo JPG, nejvýš 2 MB. V Tomovnici ho uložíš přes Sdílet → Uložit snímek do telefonu, najdeš ho v obrázcích ve složce Tomovnice. Fotka JPG může obsahovat polohu, PNG snímek ne.</p>
           <div id="file-preview" class="file-preview" hidden>
             <img id="file-preview-img" alt="Náhled nahraného obrázku">
           </div>
@@ -76,6 +91,7 @@
 
       <div class="form step" data-step="3" hidden>
         <p class="form-note">Takhle se karta objeví v galerii. Popis a obrázek lidé uvidí po jejím otevření.</p>
+        <p class="form-note" id="font-note" hidden>Bez snímku lidé uvidí jen systémové písmo.</p>
         <div id="card-preview"></div>
       </div>
 
@@ -97,11 +113,11 @@
   </div>
 </footer>
 
-<script src="/js/kb.js?v=15" defer></script>
-<script src="/js/kb-swipe.js?v=14" defer></script>
+<script src="/js/kb.js?v=16" defer></script>
+<script src="/js/kb-swipe.js?v=15" defer></script>
 <script src="/js/kb-fx.js?v=13" defer></script>
-<script src="/js/kb-mini.js?v=14" defer></script>
-<script src="/js/common.js?v=17" defer></script>
-<script src="/js/pridat.js?v=16" defer></script>
+<script src="/js/kb-mini.js?v=15" defer></script>
+<script src="/js/common.js?v=18" defer></script>
+<script src="/js/pridat.js?v=17" defer></script>
 </body>
 </html>

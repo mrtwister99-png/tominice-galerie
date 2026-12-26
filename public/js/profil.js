@@ -145,6 +145,8 @@
   const editImgBox = document.getElementById('edit-image-current');
   const editImg = document.getElementById('edit-image-img');
   const editTags = editForm ? TG.tagPicker(document.getElementById('edit-tags'), []) : null;
+  const editFontName = document.getElementById('edit-font-name');
+  const editFontUrl = document.getElementById('edit-font-url');
   let editing = null;
 
   function openEdit(item) {
@@ -155,6 +157,8 @@
     editDesc.value = item.description || '';
     editDescCount.textContent = editDesc.value.length + ' / 300';
     editTags.set(item.tags || []);
+    editFontName.value = item.font_name || '';
+    editFontUrl.value = item.font_url || '';
     editImgBox.hidden = !item.image_path;
     editRemoveWrap.hidden = !item.image_path;
     if (item.image_path) editImg.src = item.image_path;
@@ -180,7 +184,10 @@
       event.preventDefault();
       const errEl = editForm.querySelector('.form-error');
       const title = editName.value.trim();
-      if (TG.failFields(editForm, title ? [] : [[editName, 'Zadej název klávesnice.']])) return;
+      const bad = [];
+      if (!title) bad.push([editName, 'Zadej název klávesnice.']);
+      if (!TG.fontUrlOk(editFontUrl.value)) bad.push([editFontUrl, TG.FONT_URL_ERROR]);
+      if (TG.failFields(editForm, bad)) return;
       const btn = editForm.querySelector('button[type="submit"]');
       btn.disabled = true;
       try {
@@ -188,6 +195,8 @@
         body.append('title', title);
         body.append('description', editDesc.value.trim());
         body.append('tags', editTags.get().join(','));
+        body.append('font_name', editFontName.value.trim());
+        body.append('font_url', editFontUrl.value.trim());
         if (editRemove.checked) body.append('removeImage', '1');
         const file = editFile.files && editFile.files[0];
         if (file) body.append('image', file);
@@ -220,6 +229,8 @@
     stars.className = 'card-stars';
     TG.setStars(stars, item.star_count);
     row.appendChild(title);
+    const font = TG.fontPill(item);
+    if (font) row.appendChild(font);
     row.appendChild(stars);
 
     const meta = document.createElement('p');
@@ -328,12 +339,10 @@
       event.preventDefault();
       const errEl = passwordForm.querySelector('.form-error');
 
-      const oldPassword = passwordForm.oldPassword.value;
       const password = passwordForm.password.value;
       const password2 = passwordForm.password2.value;
 
       const bad = [];
-      if (!oldPassword) bad.push([passwordForm.oldPassword, 'Zadej současné heslo.']);
       if (!TG.passwordOk(password)) bad.push([passwordForm.password, TG.PASSWORD_RULE]);
       if (password !== password2) bad.push([passwordForm.password2, 'Hesla se neshodují.']);
       if (TG.failFields(passwordForm, bad)) return;
@@ -343,14 +352,13 @@
       try {
         await TG.api('/api/change-password', {
           method: 'POST',
-          body: { oldPassword: oldPassword, password: password, password2: password2 }
+          body: { password: password, password2: password2 }
         });
         passwordForm.reset();
         if (passwordDialog) passwordDialog.close();
-        TG.toast('Heslo změněno.', 'success');
+        TG.toast('Heslo změněno. Na ostatních zařízeních se přihlas znovu.', 'success');
       } catch (err) {
-        if (/Současné heslo/.test(err.message)) TG.fieldError(passwordForm.oldPassword, err.message);
-        else errEl.textContent = err.message;
+        errEl.textContent = err.message;
       } finally {
         btn.disabled = false;
       }

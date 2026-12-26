@@ -13,7 +13,7 @@
   const SUGGEST = ['klávesnici', 'klávesnice', 'klávesnicí'];
   const START = 700;           // klid pred tahem
   const SWIPE = 1900;          // doba tahu
-  const CYCLE = 11500;         // po efektech dlouha pauza, pak znovu
+  const CYCLE = 7500;          // po efektech (nejdelsi konci asi v 6350 ms) kratka pauza a znovu
   const SAMPLE_MS = 8;         // telefon posila polohu prstu asi 120x za sekundu
   const TAIL_DELAY = 850, LINE_LENGTH = 293, FIRE_LENGTH = 220, TRAIL_POINTS = 320, FIRE_POINTS = 140;
   const FIRE_OUT = 1150, FIRE_FLICKER = 70, PASSED_FADE = 750, DRAWN_HOLD = 2500, DRAWN_RIDE = 800;
@@ -75,6 +75,18 @@
     return p[p.length - 1];
   }
 
+  // Zapise klavesu s pismenem, na ktere prst v case `t` je.
+  function markPassed(m, passed, p, t) {
+    for (let i = 0; i < m.L.keys.length; i++) {
+      const k = m.L.keys[i];
+      if (k.kind !== 'char' || p.x < k.x || p.x >= k.x + k.w || p.y < k.y || p.y >= k.y + k.h) continue;
+      const hit = passed.get(i);
+      if (hit) hit.last = t;
+      else passed.set(i, { first: t, last: t });
+      break;
+    }
+  }
+
   // Vzorky polohy prstu v case a klavesy, pres ktere prst opravdu prejel.
   function samplesFor(m, path, swipe) {
     const key = swipe + '';
@@ -83,17 +95,124 @@
     for (let t = 0; t <= swipe; t += SAMPLE_MS) {
       const p = pointAt(path, ease(t / swipe) * path.length);
       list.push({ x: p.x, y: p.y, t: t });
-      for (let i = 0; i < m.L.keys.length; i++) {
-        const k = m.L.keys[i];
-        if (k.kind !== 'char' || p.x < k.x || p.x >= k.x + k.w || p.y < k.y || p.y >= k.y + k.h) continue;
-        const hit = passed.get(i);
-        if (hit) hit.last = t;
-        else passed.set(i, { first: t, last: t });
-        break;
-      }
+      markPassed(m, passed, p, t);
     }
     path.cache = { key: key, list: list, passed: passed };
     return path.cache;
+  }
+
+  /* -------------------------------------------------------- tah prstem */
+
+  function isLetter(k) { return k.kind === 'char' && /\p{L}/u.test(k.c); }
+
+  function segmentDistance(p, a, b) {
+    const dx = b.x - a.x, dy = b.y - a.y, len = dx * dx + dy * dy;
+    const q = len ? clamp(((p.x - a.x) * dx + (p.y - a.y) * dy) / len) : 0;
+    return Math.hypot(p.x - a.x - dx * q, p.y - a.y - dy * q);
+  }
+
+  // Zjednodusena draha (Douglas-Peucker): zustanou body, ktere od usecky uhybaji vic nez `eps`.
+  function simplify(list, eps) {
+    const keep = new Set([0, list.length - 1]);
+    const todo = [[0, list.length - 1]];
+    while (todo.length) {
+      const range = todo.pop();
+      let far = eps, at = -1;
+      for (let i = range[0] + 1; i < range[1]; i++) {
+        const d = segmentDistance(list[i], list[range[0]], list[range[1]]);
+        if (d > far) { far = d; at = i; }
+      }
+      if (at >= 0) {
+        keep.add(at);
+        todo.push([range[0], at], [at, range[1]]);
+      }
+    }
+    return Array.from(keep).sort(function (a, b) { return a - b; }).map(function (i) { return list[i]; });
+  }
+
+  // Zacatek, ohyby (zmena smeru pres 35 stupnu) a konec drahy.
+  function corners(m, list) {
+    const v = simplify(list, m.L.unit * 0.35);
+    const out = [v[0]];
+    let turn = 0;
+    for (let i = 1; i < v.length - 1; i++) {
+      let a = Math.atan2(v[i + 1].y - v[i].y, v[i + 1].x - v[i].x) - Math.atan2(v[i].y - v[i - 1].y, v[i].x - v[i - 1].x);
+      a = Math.atan2(Math.sin(a), Math.cos(a));
+      turn += a;
+      if (Math.abs(turn) > 35 * Math.PI / 180) { out.push(v[i]); turn = 0; }
+    }
+    out.push(v[v.length - 1]);
+    return out;
+  }
+
+  // Klavesy "slova": nejblizsi pismena k rohum drahy, bez opakovani za sebou, nejvys 12.
+  function stopsFor(m, list) {
+    const keys = m.L.keys;
+    function dedupe(order) { return order.filter(function (i, n) { return i >= 0 && i !== order[n - 1]; }); }
+    let order = dedupe(corners(m, list).map(function (p) {
+      let best = -1, near = Infinity;
+      keys.forEach(function (k, i) {
+        if (!isLetter(k)) return;
+        const d = Math.hypot(k.x + k.w / 2 - p.x, k.y + k.h / 2 - p.y);
+        if (d < near) { near = d; best = i; }
+      });
+      return best;
+    }));
+    if (order.length > 12) {
+      const all = order;
+      order = [];
+      for (let j = 0; j < 12; j++) order.push(all[Math.round(j * (all.length - 1) / 11)]);
+      order = dedupe(order);
+    }
+    return order.map(function (i) { return { i: i, x: keys[i].x + keys[i].w / 2, y: keys[i].y + keys[i].h / 2 }; });
+  }
+
+  /**
+   * Zivy tah z prstu: stejny tvar dat jako u ukazky (vzorky po SAMPLE_MS od dotyku).
+   * add(x, y, t) pridava polohu (i kdyz prst stoji), finish() urci pismena slova, settle() = jak dlouho dobihaji efekty.
+   */
+  function livePath(m) {
+    const data = { key: '0', list: [], passed: new Map() };
+    const path = { cache: data, points: [], stops: [], word: '', length: 0, quiet: false, swipe: 0 };
+    let last = null;
+    function push(x, y) {
+      const p = { x: x, y: y, t: data.list.length * SAMPLE_MS };
+      data.list.push(p);
+      markPassed(m, data.passed, p, p.t);
+      path.swipe = p.t + 1;
+      data.key = path.swipe + '';
+    }
+    path.add = function (x, y, t) {
+      if (!last) push(x, y);
+      else {
+        for (let next = data.list.length * SAMPLE_MS; next <= t; next = data.list.length * SAMPLE_MS) {
+          const q = t > last.t ? clamp((next - last.t) / (t - last.t)) : 1;
+          push(last.x + (x - last.x) * q, last.y + (y - last.y) * q);
+        }
+      }
+      last = { x: x, y: y, t: t };
+    };
+    path.finish = function () {
+      if (!last) return;
+      push(last.x, last.y);
+      const stops = stopsFor(m, data.list);
+      // Z jednoho pismene slovo neni: zustane jen ocas.
+      path.quiet = stops.length < 2;
+      path.stops = path.quiet ? [] : stops;
+      path.word = path.stops.map(function (p) { return m.L.keys[p.i].c; }).join('');
+    };
+    path.settle = function () {
+      const s = m.s, n = path.stops.length;
+      let ms = 1900;   // ocas (i nejdelsi), jiskry a vlnky
+      if (s.trail_extra === 'draw') ms = DRAWN_HOLD + DRAWN_RIDE + 100;
+      else if (s.trail_extra === 'domino') ms = Math.max(ms, data.passed.size * 80 + 700);
+      if (s.swipe_glow !== false && n) {
+        if (s.glow_style === 'neon') ms = Math.max(ms, (n - 1) * 280 + 1000);
+        else if (s.glow_style === 'flip') ms = Math.max(ms, n * 110 + 900);
+      }
+      return Math.min(7000, ms);
+    };
+    return path;
   }
 
   /* ---------------------------------------------------------- klavesy */
@@ -490,7 +609,7 @@
     const color = TK.col(s.glow_color, m.th.accent);
     const color2 = TK.col(s.glow_color2, color);
     const width = m.W || TK.WIDTH;
-    const word = (m.word || SUGGEST[1]).split('');
+    const word = (path.word !== undefined ? path.word : m.word || SUGGEST[1]).split('');
     const startSize = 19 * s.key_text_percent / 100;
     ctx.save();
     ctx.textAlign = 'center';
@@ -577,7 +696,7 @@
   // Po uznanem slove se z cary rozletí jiskry (BurstFx: 32 bodu, 800 ms).
   function drawBurst(ctx, m, path, after, timing) {
     const s = m.s;
-    if (!s.swipe_trail || after < 0 || after >= 800) return;
+    if (!s.swipe_trail || path.quiet || after < 0 || after >= 800) return;
     const list = samplesFor(m, path, timing ? timing.swipe : SWIPE).list;
     const first = Math.max(0, list.length - 56), n = list.length - first;
     if (n < 2) return;
@@ -603,12 +722,14 @@
     }
   }
 
-  /** Jeden snimek tahu: klavesnice, radek nahore (`bar`), ocas a efekty. */
-  function scene(ctx, m, path, t, timing, bar) {
+  /** Jeden snimek tahu: klavesnice, radek nahore (`bar`), ocas a efekty; `extra` = dalsi efekty klaves (zkouska psani). */
+  function scene(ctx, m, path, t, timing, bar, extra) {
     const end = timing ? timing.start + timing.swipe : START + SWIPE;
     const after = t - end;
     const drawn = drawnPoints(m, path, t, timing);
-    TK.draw(ctx, m, effects(m, path, t, timing), drawn && function () { drawnStroke(ctx, m, drawn); });
+    const fx = effects(m, path, t, timing);
+    if (extra) extra.forEach(function (e, i) { fx.set(i, Object.assign({}, e, fx.get(i))); });
+    TK.draw(ctx, m, fx, drawn && function () { drawnStroke(ctx, m, drawn); });
     drawRipples(ctx, m, path, t, timing);
     bar();
     drawDrawnRide(ctx, m, path, t, timing);
@@ -617,7 +738,7 @@
     if (m.s.glow_style === 'ghost') drawGhost(ctx, m, path, after);
   }
 
-  TK.anim = { buildPath: buildPath, pointAt: pointAt, scene: scene };
+  TK.anim = { buildPath: buildPath, pointAt: pointAt, scene: scene, livePath: livePath, isLetter: isLetter };
 
   function frame(ctx, m, path, t) {
     scene(ctx, m, path, t, null, function () {
@@ -628,6 +749,71 @@
       TK.drawBar(ctx, m, words);
     });
   }
+
+  /* ------------------------------------------------------- ziva karta */
+
+  // Karta hraje jen kdyz je videt a neprekryva ji otevrene okno; po odstraneni ze stranky se vse uvolni.
+  const cards = new Set();
+  let onScreen = null, changes = null;
+
+  function syncCard(card) {
+    const open = document.querySelectorAll('dialog[open]');
+    const covered = open.length > 0 && !Array.prototype.some.call(open, function (d) { return d.contains(card.canvas); });
+    const run = card.visible && !covered;
+    if (run && !card.player) card.player = TK.play(card.canvas, card.raw);
+    else if (!run && card.player) {
+      card.player.stop();
+      card.player = null;
+    }
+  }
+
+  function dropCard(card) {
+    if (card.player) card.player.stop();
+    card.player = null;
+    onScreen.unobserve(card.canvas);
+    if (card.canvas._resize) card.canvas._resize.disconnect();
+    card.canvas._card = null;
+    cards.delete(card);
+    if (cards.size) return;
+    onScreen.disconnect();
+    changes.disconnect();
+    onScreen = changes = null;
+  }
+
+  function checkCard(card) {
+    if (card.canvas.isConnected) {
+      card.seen = true;
+      syncCard(card);
+    } else if (card.seen) {
+      dropCard(card);
+    }
+  }
+
+  function watchCards() {
+    onScreen = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        const card = entry.target._card;
+        if (!card) return;
+        card.visible = entry.isIntersecting && entry.intersectionRatio >= 0.24;
+        checkCard(card);
+      });
+    }, { threshold: [0, 0.25] });
+    changes = new MutationObserver(function () { cards.forEach(checkCard); });
+    changes.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['open'] });
+  }
+
+  /** Nahled do karty, ktery hraje ukazku tahu; bez animaci zustane nehybny. */
+  TK.liveCard = function (raw, label) {
+    const canvas = TK.card(raw, label);
+    const still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (still || !window.IntersectionObserver || !window.MutationObserver) return canvas;
+    if (!onScreen) watchCards();
+    const card = { canvas: canvas, raw: raw, visible: false, seen: false, player: null };
+    canvas._card = card;
+    cards.add(card);
+    onScreen.observe(canvas);
+    return canvas;
+  };
 
   /** Spusti smycku ukazky na platne; vraci { replay, stop, seek }. */
   TK.play = function (canvas, raw, offset) {
