@@ -515,6 +515,7 @@
     new: { text: 'Nové', href: '/?sort=new#galerie' },
     creators: { text: 'Tvůrci', href: '/#tvurci' },
     add: { text: 'Přidat', href: '/pridat', icon: '<path d="M12 5v14M5 12h14"/>' },
+    try: { text: 'Zkus', href: '/?zkus=1', icon: '<path d="M12 3l2.4 6.6L21 12l-6.6 2.4L12 21l-2.4-6.6L3 12l6.6-2.4z"/>' },
     fav: { text: 'Moje sbírka', short: 'Sbírka', href: '/?scope=fav#galerie', icon: '<path d="M6 3h12v18l-6-4-6 4z"/>' },
     profile: { text: 'Profil', href: '/profil', icon: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>' }
   };
@@ -581,7 +582,7 @@
     const bar = document.createElement('nav');
     bar.className = 'tabbar';
     bar.setAttribute('aria-label', 'Spodní navigace');
-    bar.innerHTML = ['explore', 'trend', 'add', 'fav', 'profile'].map(tabLink).join('');
+    bar.innerHTML = ['explore', 'trend', 'try', 'fav', 'profile'].map(tabLink).join('');
     document.body.appendChild(bar);
     document.body.classList.add('has-tabbar');
 
@@ -590,9 +591,18 @@
     TG.setNav(HOME ? 'explore' : PATH === '/pridat' ? 'add' : PATH === '/profil' ? 'profile' : '');
 
     // Lista filtru a kotvy se ridi skutecnou vyskou hlavicky.
-    const measure = function () { document.documentElement.style.setProperty('--head-h', host.offsetHeight + 'px'); };
+    const measure = function () { fitNick(); document.documentElement.style.setProperty('--head-h', host.offsetHeight + 'px'); };
     if (window.ResizeObserver) new ResizeObserver(measure).observe(host);
     measure();
+  }
+
+  // Prezdivka je vzdy cela: kdyz se na telefonu nevejde vedle nazvu, ustoupi ji nazev (zustane logo).
+  function fitNick() {
+    const head = document.getElementById('site-header');
+    const nick = head && head.querySelector('.nav-nick');
+    if (!nick) return;
+    head.classList.remove('tight');   // jeden radek ma i s odsazenim 40 px, dva 58 px
+    if (nick.offsetHeight > 48) head.classList.add('tight');
   }
 
   function applyAuth() {
@@ -603,7 +613,6 @@
     if (key === lastKey) return;
     lastKey = key;
     const head = document.getElementById('site-header').classList;
-    head.toggle('has-user', !!user);
     head.toggle('long-nick', !!user && user.nickname.length > 8);
 
     if (user) {
@@ -612,6 +621,8 @@
         '<button type="button" class="nav-link" id="nav-logout">Odhlásit</button>';
       const btn = document.getElementById('nav-logout');
       if (btn) btn.addEventListener('click', logout);
+      fitNick();
+      if (document.fonts) document.fonts.ready.then(fitNick);
     } else {
       box.innerHTML =
         '<button type="button" class="nav-link" data-open-auth="login">Přihlásit</button>';

@@ -57,6 +57,7 @@
   state.navNew = params.get('sort') === 'new';
   // Kotva se po nacteni obsahu zopakuje, sekce se mezitim posunou.
   const startHash = location.hash;
+  const startTry = !userPage && new URLSearchParams(location.search).has('zkus');   // ?zkus=1 otevre Zkus; adresu pak prepise filtr
   // Sbirka z adresy pocka na prihlaseni.
   let wantedScope = state.scope;
   FILTERS.forEach(function (key) { state[key] = params.get(key) || ''; });
@@ -568,6 +569,20 @@
     showDetail(item);
   }
 
+  // Zkus: velky nahled, ve kterem se listuje vsemi klavesnicemi.
+  function openTry() {
+    const list = allRandom.length ? allRandom : state.pageList;
+    if (list.length) openDetail(list[0], list);
+    else TG.toast('Zatím tu není žádná klávesnice.');
+  }
+
+  function makeArrow(side, label, path, delta) {
+    const arrow = button('detail-arrow ' + side, '', function () { stepDetail(delta); });
+    arrow.setAttribute('aria-label', label);
+    arrow.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">' + path + '</svg>';
+    return arrow;
+  }
+
   function pickRandom() {
     const current = detailDialog._item;
     const seen = detailRandom.history.concat(current);
@@ -616,14 +631,16 @@
     detailDialog.style.borderColor = accent || 'transparent';
 
     const media = element('div', 'detail-media');
+    const stage = element('div', 'detail-stage');
+    media.appendChild(stage);
     let canvas = null;
     if (item.style) {
       canvas = element('canvas', 'kb-canvas');
       canvas.setAttribute('role', 'img');
       canvas.setAttribute('aria-label', 'Ukázka psaní tahem na klávesnici ' + item.title);
-      media.appendChild(window.TK.combo(canvas, item.style));
+      stage.appendChild(window.TK.combo(canvas, item.style));
     } else {
-      media.appendChild(TG.keyboardPreview(item));
+      stage.appendChild(TG.keyboardPreview(item));
     }
 
     const body = element('div', 'detail-body');
@@ -701,36 +718,23 @@
     if (item.style && window.TK.tryout) body.appendChild(makeTryout(item.style));
 
     const at = detailList.indexOf(item);
-    if (detailRandom && detailList.length > 1) {
+    if (detailList.length > 1) {
+      stage.appendChild(makeArrow('prev', 'Předchozí klávesnice', '<path d="M15 5l-7 7 7 7"/>', -1));
+      stage.appendChild(makeArrow('next', detailRandom ? 'Další náhodná klávesnice' : 'Další klávesnice', '<path d="M9 5l7 7-7 7"/>', 1));
       const nav = element('div', 'detail-nav');
-      const prev = button('btn btn-small', '‹', function () { stepDetail(-1); });
-      prev.setAttribute('aria-label', 'Předchozí klávesnice');
-      prev.disabled = !detailRandom.history.length;
-      const next = button('btn btn-small', '›', function () { stepDetail(1); });
-      next.setAttribute('aria-label', 'Další náhodná klávesnice');
-      const auto = button('btn btn-small', detailRandom.auto ? '⏸ Automaticky' : '▶ Automaticky', function () {
-        detailRandom.auto = !detailRandom.auto;
-        auto.textContent = detailRandom.auto ? '⏸ Automaticky' : '▶ Automaticky';
+      if (detailRandom) {
+        const auto = button('btn btn-small', detailRandom.auto ? '⏸ Automaticky' : '▶ Automaticky', function () {
+          detailRandom.auto = !detailRandom.auto;
+          auto.textContent = detailRandom.auto ? '⏸ Automaticky' : '▶ Automaticky';
+          auto.setAttribute('aria-pressed', String(detailRandom.auto));
+          if (detailRandom.auto) runAuto();
+          else { clearAuto(); setPhase(''); }
+        });
         auto.setAttribute('aria-pressed', String(detailRandom.auto));
-        if (detailRandom.auto) runAuto();
-        else { clearAuto(); setPhase(''); }
-      });
-      auto.setAttribute('aria-pressed', String(detailRandom.auto));
-      nav.appendChild(prev);
-      nav.appendChild(auto);
-      nav.appendChild(next);
-      detailContent.appendChild(nav);
-    } else if (detailList.length > 1) {
-      const nav = element('div', 'detail-nav');
-      const prev = button('btn btn-small', '‹', function () { stepDetail(-1); });
-      prev.setAttribute('aria-label', 'Předchozí klávesnice');
-      prev.disabled = at <= 0;
-      const next = button('btn btn-small', '›', function () { stepDetail(1); });
-      next.setAttribute('aria-label', 'Další klávesnice');
-      next.disabled = at >= detailList.length - 1;
-      nav.appendChild(prev);
-      nav.appendChild(element('span', 'detail-pos', (at + 1) + ' / ' + detailList.length));
-      nav.appendChild(next);
+        nav.appendChild(auto);
+      } else {
+        nav.appendChild(element('span', 'detail-pos', (at + 1) + ' / ' + detailList.length));
+      }
       detailContent.appendChild(nav);
     }
     detailContent.appendChild(media);
@@ -742,10 +746,21 @@
   }
 
   function stepDetail(delta) {
+    const before = detailDialog._item;
+    const arrow = document.activeElement && document.activeElement.closest('.detail-arrow');
+    const side = arrow ? (arrow.classList.contains('prev') ? '.prev' : '.next') : '';
+    moveDetail(delta);
+    if (detailDialog._item === before) return;
+    detailContent.querySelector('.detail-stage').classList.add(delta < 0 ? 'from-left' : 'from-right');
+    const again = side && detailContent.querySelector('.detail-arrow' + side);
+    if (again) again.focus({ preventScroll: true });
+  }
+
+  function moveDetail(delta) {
     if (detailRandom) {
       let target;
       if (delta < 0) {
-        target = detailRandom.history.pop();
+        target = detailRandom.history.pop() || pickRandom();
       } else {
         target = pickRandom();
         if (target) detailRandom.history.push(detailDialog._item);
@@ -753,8 +768,8 @@
       if (target) showDetail(target);
       return;
     }
-    const at = detailList.indexOf(detailDialog._item) + delta;
-    if (at < 0 || at >= detailList.length) return;
+    if (detailList.length < 2) return;
+    const at = (detailList.indexOf(detailDialog._item) + delta + detailList.length) % detailList.length;   // dokola
     openDetail(detailList[at], detailList);
   }
 
@@ -780,8 +795,8 @@
   if (detailContent) {
     let touch = null;
     detailContent.addEventListener('touchstart', function (event) {
-      // Na ukazce psani tahem se tahne prstem, tam nelistujeme.
-      if (event.touches.length !== 1 || event.target.closest('canvas, .kb-combo, .try')) { touch = null; return; }
+      // Ve zkousce psani se tahne po klavesach, tam nelistujeme.
+      if (event.touches.length !== 1 || event.target.closest('.try')) { touch = null; return; }
       touch = { x: event.touches[0].clientX, y: event.touches[0].clientY };
     }, { passive: true });
     detailContent.addEventListener('touchend', function (event) {
@@ -789,7 +804,7 @@
       const dx = event.changedTouches[0].clientX - touch.x;
       const dy = event.changedTouches[0].clientY - touch.y;
       touch = null;
-      if (Math.abs(dx) > 70 && Math.abs(dy) < 45) stepDetail(dx < 0 ? 1 : -1);
+      if (Math.abs(dx) > 50 && Math.abs(dy) < Math.abs(dx) * 0.6) stepDetail(dx < 0 ? 1 : -1);
     }, { passive: true });
   }
 
@@ -1288,7 +1303,9 @@
     card.appendChild(who);
 
     const actions = element('div', 'card-actions');
-    actions.appendChild(button('btn', 'Otevřít náhled', function () { openDetail(item, [item]); }));
+    actions.appendChild(button('btn', 'Otevřít náhled', function () {
+      openDetail(item, [item].concat(allRandom.filter(function (it) { return it !== item; })));
+    }));
     actions.appendChild(TG.useButtons(item));
     card.appendChild(actions);
 
@@ -1325,6 +1342,7 @@
   document.addEventListener('tg:nav', function (event) {
     if (userPage) return;
     const go = event.detail.go;
+    if (go === 'try') { openTry(); return; }
     if (go === 'creators') {
       state.navCreators = true;
       markNav();
@@ -1373,6 +1391,7 @@
     markNav();
     loadStats();
     Promise.all([loadFeatured(), loadWeek(), loadGallery(), loadCreators()]).then(function () {
+      if (startTry) openTry();
       if (startHash === '#galerie' || startHash === '#tvurci') {
         if (startHash === '#tvurci') { state.navCreators = true; markNav(); }
         scrollToSection(startHash.slice(1));
