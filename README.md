@@ -8,7 +8,7 @@ Webová galerie vzhledů offline klávesnice Tomovnice pro Android.
 - Účet bez e-mailu, hvězdičky, vlastní příspěvky, veřejné profily autorů.
 - Vlastní písmo: autor uvede název a `https://` odkaz (soubor se nenahrává) a může přiložit snímek klávesnice.
 - V detailu si jde vyzkoušet psaní i tah prstem s efekty vzhledu.
-- Tlačítko **Použít** na Androidu otevře Tomovnici (`intent://k/KÓD`), kde se vybere profil k nahrazení; jinde kód zkopíruje.
+- Tlačítko **Použít** na Androidu otevře Tomovnici (`intent://k/KÓD`), kde se vybere profil k nahrazení; jinde kód zkopíruje. V prohlížeči postaveném na WebView se stránka neopouští: kód se zkopíruje, aplikace se zkusí otevřít ve skrytém rámu a když se to nepovede, ukáže se rada.
 - Adresa `/k#KÓD` ukáže sdílený vzhled s tlačítky Použít a Kopírovat kód; kód se na server neposílá.
 - `/.well-known/assetlinks.json` ověřuje odkazy pro aplikaci. Další otisky podpisových klíčů (např. z Google Play) jdou přidat proměnnou `GALLERY_APP_CERTS` (oddělené čárkou).
 - Adresa `/pridat#KÓD` (kód `NICE1-…`) otevře přidávání s už vyplněným kódem; nic se neodesílá samo.

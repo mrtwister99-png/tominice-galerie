@@ -45,7 +45,7 @@ section { scroll-margin-top: calc(var(--head-h) + 8px); }
 .head-nav a:hover { color: #fff; }
 .head-nav a[aria-current="page"] { background: var(--field); color: #fff; }
 #nav-auth { display: flex; gap: 8px; align-items: center; margin-left: auto; min-width: 0; }
-.nav-nick { font-size: 14px; font-weight: 700; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: none; }
+.nav-nick { font-size: 14px; font-weight: 700; white-space: nowrap; text-decoration: none; }
 .nav-link {
   min-height: 40px; padding: 0 16px; border-radius: 999px; border: 1.5px solid #FFFFFF55; background: var(--field);
   color: var(--text); font-family: inherit; font-size: 14px; font-weight: 700; cursor: pointer; white-space: nowrap;
@@ -55,6 +55,12 @@ section { scroll-margin-top: calc(var(--head-h) + 8px); }
   .header-row { flex-wrap: wrap; row-gap: 4px; }
   .head-nav { order: 3; flex-basis: 100%; margin-left: 0; }
 }
+/* Dlouha prezdivka se do jednoho radku nevejde: navigace pod ni, na uzsim okne tlacitko pridat jen s plusem. */
+@media (min-width: 1100px) {
+  .long-nick .header-row { flex-wrap: wrap; row-gap: 4px; }
+  .long-nick .head-nav { order: 3; flex-basis: 100%; margin-left: 0; }
+}
+@media (min-width: 761px) and (max-width: 899px) { .long-nick .head-add-text { display: none; } }
 
 /* spodni lista na telefonu */
 .tabbar { display: none; }
@@ -75,13 +81,20 @@ section { scroll-margin-top: calc(var(--head-h) + 8px); }
   .tab-add .tab-icon { width: 50px; height: 50px; margin-top: -26px; border-radius: 50%; background: var(--accent); border: 4px solid var(--bg); color: #fff; box-sizing: content-box; box-shadow: 0 6px 18px #0080FF66; }
   .tab-add .tab-icon svg, .tab-add[aria-current="page"] .tab-icon svg { width: 26px; height: 26px; stroke: #fff; }
   body.has-tabbar { padding-bottom: calc(68px + env(safe-area-inset-bottom, 0px)); }
+  /* Prihlaseny: prezdivka jako druhy radek pod nazvem, pres celou sirku vedle loga. */
+  .has-user .header-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: 44px 32px; column-gap: 8px; row-gap: 0; padding-top: 4px; padding-bottom: 4px; }
+  .has-user #nav-auth { display: contents; }
+  .has-user .brand { grid-column: 1; grid-row: 1 / 3; justify-self: start; align-self: stretch; }
+  .has-user .brand-name, .has-user .brand-badge { align-self: flex-start; margin-top: 20px; }
+  .has-user .nav-nick { grid-column: 1 / 3; grid-row: 2; justify-self: start; margin-left: 44px; font-size: min(13px, 3.55vw); line-height: 20px; padding-top: 2px; align-self: stretch; }
+  .has-user .nav-link { grid-column: 2; grid-row: 1; align-self: center; }
 }
 @media (max-width: 480px) { .brand-badge { display: none; } }
 @media (max-width: 420px) {
   .brand { gap: 6px; }
+  .has-user .nav-nick { margin-left: 42px; }
   .brand-name { font-size: 16px; }
   #nav-auth { gap: 6px; }
-  .nav-nick { max-width: 56px; }
   .nav-link { padding: 0 9px; font-size: 13px; }
 }
 

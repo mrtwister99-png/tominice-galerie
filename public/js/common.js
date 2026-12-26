@@ -317,11 +317,40 @@
       TG.toast('Tenhle kód aplikace neotevře.', 'error');
       return;
     }
-    countCopy(item);
     const fallback = location.origin + '/k?bez=1#' + code;
-    location.href = 'intent://k/' + code + '#Intent;scheme=tomovnice;package=cz.reallyfast;' +
+    const url = 'intent://k/' + code + '#Intent;scheme=tomovnice;package=cz.reallyfast;' +
       'S.browser_fallback_url=' + encodeURIComponent(fallback) + ';end';
+    // Prohlizec ve WebView intent: neumi a ukazal by chybovou stranku, proto se stranka neopousti.
+    if (/; wv\)/.test(navigator.userAgent)) return useInFrame(item, code, url);
+    countCopy(item);
+    location.href = url;
   };
+
+  // Nejdriv zkopiruje kod, pak zkusi aplikaci otevrit ve skrytem ramu; kdyz stranka nezmizi, poradi.
+  async function useInFrame(item, code, url) {
+    const copied = await TG.copy(code);
+    countCopy(item);
+    let left = false;
+    const onHide = function () {
+      if (document.visibilityState === 'hidden') left = true;
+    };
+    const onLeave = function () { left = true; };
+    document.addEventListener('visibilitychange', onHide);
+    window.addEventListener('pagehide', onLeave);
+    const frame = document.createElement('iframe');
+    frame.hidden = true;
+    frame.src = url;
+    document.body.appendChild(frame);
+    setTimeout(function () {
+      document.removeEventListener('visibilitychange', onHide);
+      window.removeEventListener('pagehide', onLeave);
+      frame.remove();
+      if (left || document.visibilityState === 'hidden') return;
+      TG.toast('Tenhle prohlížeč aplikaci neotevřel. ' + (copied
+        ? 'Kód je zkopírovaný: v Tomovnici dej Sdílet → Vložit klávesnici.'
+        : 'Zkopíruj kód ručně nebo otevři galerii v Chromu.'), copied ? '' : 'error');
+    }, 1500);
+  }
 
   /** Radek s tlacitky Pouzit a Kopirovat kod. */
   TG.useButtons = function (target) {
@@ -573,6 +602,9 @@
     const key = user ? 'u' + user.id : 'guest';
     if (key === lastKey) return;
     lastKey = key;
+    const head = document.getElementById('site-header').classList;
+    head.toggle('has-user', !!user);
+    head.toggle('long-nick', !!user && user.nickname.length > 8);
 
     if (user) {
       box.innerHTML =
@@ -1065,7 +1097,10 @@
       wrap.appendChild(btn);
       input._showPw = show;
 
-      if (input.name === 'password' && input.autocomplete === 'new-password') addPasswordHelpers(input, wrap);
+      if (input.name === 'password' && input.autocomplete === 'new-password') {
+        // Pri zmene hesla v profilu jen pravidla, bez vymysleni hesla.
+        addPasswordHelpers(input, wrap, !input.form || input.form.id !== 'form-password');
+      }
     });
   }
 
@@ -1095,8 +1130,8 @@
     return out.join('');
   }
 
-  // Zivy seznam pravidel pod polem a tlacitko "Vymyslet heslo".
-  function addPasswordHelpers(input, wrap) {
+  // Zivy seznam pravidel pod polem, volitelne i tlacitko "Vymyslet heslo".
+  function addPasswordHelpers(input, wrap, withGenerator) {
     const list = document.createElement('ul');
     list.className = 'pw-rules';
     list.setAttribute('aria-label', 'Pravidla hesla');
@@ -1112,6 +1147,8 @@
     input.addEventListener('input', update);
     input.form && input.form.addEventListener('reset', function () { setTimeout(update, 0); });
     wrap.insertAdjacentElement('afterend', list);
+    update();
+    if (!withGenerator) return;
 
     const gen = document.createElement('button');
     gen.type = 'button';
@@ -1128,7 +1165,6 @@
       TG.toast('Heslo je vyplněné. Ulož si ho (nebo ho nech uložit prohlížeč).', 'success');
     });
     list.insertAdjacentElement('afterend', gen);
-    update();
   }
 
   /* --------------------------------------------------------------- startup */
