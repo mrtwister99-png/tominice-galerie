@@ -161,7 +161,7 @@ article.manage-card { cursor: default; }
 .card-foot .btn { border-radius: 999px; min-height: 40px; }
 .card-foot .btn-compact { padding: 0 12px; }
 .card-foot .btn-fav { flex: none; min-width: 44px; font-size: 18px; }
-.card-foot .btn-copy { margin-left: auto; font-size: 14px; }
+.card-foot .use-row .btn { font-size: 14px; }
 .card-foot .copies-badge { background: none; border: 0; padding: 0 2px; color: var(--dim); font-size: 14px; font-weight: 500; }
 .kb-canvas { display: block; width: 100%; height: auto; border-radius: 12px; }
 .kb-combo { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 6px; align-items: center; }
@@ -170,6 +170,10 @@ article.manage-card { cursor: default; }
 .no-preview { padding: 40px 12px; border-radius: 12px; background: var(--field); color: var(--dim); text-align: center; }
 .card-actions, .detail-actions, .actions, .form-actions, .profile-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
 .card-actions .btn, .detail-actions .btn { flex: 1 1 auto; }
+/* Pouzit a Kopirovat kod: vzdy na vlastnim radku pres celou sirku */
+.use-row { display: flex; flex: 1 1 100%; gap: 8px; min-width: 0; }
+.use-row .btn, .week-card .use-row .btn { flex: 1 1 0; min-width: 0; padding: 0 10px; white-space: nowrap; }
+.use-wide { margin-top: 8px; }
 .manage-card .actions { margin: auto 0 0; padding-top: 4px; }
 
 /* nahodne klavesnice */
@@ -178,10 +182,26 @@ article.manage-card { cursor: default; }
 .tile { display: flex; flex-direction: column; margin: 0; padding: 8px; background: var(--card); border: 1px solid var(--line); border-radius: 20px; box-shadow: 0 10px 24px #0007; transition: transform .15s, border-color .15s; }
 .tile:hover, .tile:focus-within { transform: translateY(-3px); border-color: var(--accent); }
 .tile-open { display: flex; flex: 1; align-items: center; width: 100%; padding: 0; border: 0; background: none; cursor: pointer; border-radius: 12px; }
-.tile-caption { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 8px 4px 0; }
-.tile-title { font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tile-copy { flex: none; min-height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--accent); color: #fff; font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
-@media (max-width: 420px) { .tile-caption { flex-direction: column; align-items: stretch; text-align: center; } }
+.tile-caption { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px; padding: 8px 4px 0; }
+.tile-title { flex: 1 1 80px; min-width: 0; font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile-copy { flex: none; min-height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--accent); color: #fff; font-family: inherit; font-size: 13px; font-weight: 700; white-space: nowrap; cursor: pointer; }
+.tile { container-type: inline-size; }
+/* Odjizdejici dlazdice nesmi na mobilu roztahnout stranku. */
+#showcase-section { overflow-x: clip; }
+.tile-btns { display: flex; gap: 4px; margin-left: auto; }
+.tile-use { display: none; }
+/* Pouzit na dlazdici jen tam, kde se vejdou obe tlacitka vedle sebe. */
+@container (min-width: 150px) {
+  .tile-btns .tile-copy { padding: 0 9px; }
+  .tile-btns .tile-use { display: block; }
+  .tile-btns .tile-use ~ .tile-copy { background: var(--field); }
+}
+@media (max-width: 420px) {
+  .tile-caption { flex-direction: column; flex-wrap: nowrap; align-items: stretch; text-align: center; }
+  .tile-title { flex: none; }
+  .tile-btns { margin-left: 0; }
+  .tile-btns .tile-copy { flex: 1 1 auto; }
+}
 .showcase-note { text-align: center; color: var(--dim-bg); margin: 10px 0 0; }
 
 /* tvurci */
@@ -336,6 +356,8 @@ dialog.modal::backdrop { background: rgba(0, 0, 0, .7); }
 #card-preview { display: flex; justify-content: center; }
 #card-preview article.card { width: 100%; max-width: 420px; background: var(--field); transform: none; }
 #card-preview .effect-pill { background: var(--card); }
+#shared-preview { margin-bottom: 4px; }
+#shared-code { margin-top: 10px; }
 #font-note { margin: 0; }
 .profile-hero { display: flex; align-items: center; gap: 16px; margin: 28px 0 16px; }
 .profile-hero h1 { margin: 0; font-size: clamp(26px, 5vw, 36px); overflow-wrap: anywhere; min-width: 0; }

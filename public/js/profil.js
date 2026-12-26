@@ -73,11 +73,6 @@
 
     const actions = document.createElement('div');
     actions.className = 'actions';
-    const copyBtn = document.createElement('button');
-    copyBtn.type = 'button';
-    copyBtn.className = 'btn btn-secondary btn-small';
-    copyBtn.textContent = 'Kopírovat kód';
-    copyBtn.addEventListener('click', function () { TG.copyCode(item); });
     const removeBtn = document.createElement('button');
     removeBtn.type = 'button';
     removeBtn.className = 'btn btn-small';
@@ -92,7 +87,7 @@
         removeBtn.disabled = false;
       }
     });
-    actions.appendChild(copyBtn);
+    actions.appendChild(TG.useButtons(item));
     actions.appendChild(removeBtn);
 
     body.appendChild(head);
@@ -243,11 +238,6 @@
     const actions = document.createElement('div');
     actions.className = 'actions';
 
-    const copyBtn = document.createElement('button');
-    copyBtn.type = 'button';
-    copyBtn.className = 'btn btn-secondary btn-small';
-    copyBtn.textContent = 'Kopírovat kód';
-    copyBtn.addEventListener('click', function () { TG.copyCode(item); });
 
     const editBtn = document.createElement('button');
     editBtn.type = 'button';
@@ -272,7 +262,7 @@
       }
     });
 
-    actions.appendChild(copyBtn);
+    actions.appendChild(TG.useButtons(item));
     actions.appendChild(editBtn);
     actions.appendChild(deleteBtn);
 

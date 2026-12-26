@@ -53,39 +53,16 @@
     return { title: title, code: code, titleOk: titleOk, codeOk: codeOk };
   }
 
-  const TOKEN = /(?:NICE1|TOMO1|FAZT1)-([A-Za-z0-9_-]+)/;
   const codeState = document.getElementById('code-state');
+  const imageHow = document.getElementById('image-how');
+  const imageHowDefault = imageHow.textContent;
   let timer = 0;
   let turn = 0;
-
-  // Rozbali kod primo v prohlizeci (stejny format jako ShareCode v aplikaci).
-  async function decode(text) {
-    const match = TOKEN.exec(text);
-    if (!match || typeof DecompressionStream === 'undefined') return null;
-    try {
-      const b64 = match[1].replace(/-/g, '+').replace(/_/g, '/');
-      const bytes = Uint8Array.from(atob(b64 + '==='.slice((b64.length + 3) % 4)), function (c) { return c.charCodeAt(0); });
-      const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
-      const parts = [];
-      let size = 0;
-      for (;;) {
-        const chunk = await reader.read();
-        if (chunk.done) break;
-        size += chunk.value.length;
-        if (size > 65536) return null;
-        parts.push(chunk.value);
-      }
-      const style = JSON.parse(await new Blob(parts).text());
-      return style && typeof style === 'object' && style.theme ? style : null;
-    } catch (err) {
-      return null;
-    }
-  }
 
   async function renderPreview() {
     const mine = ++turn;
     const text = codeInput.value.trim();
-    const style = await decode(text);
+    const style = await TG.decodeCode(text);
     if (mine !== turn) return;
     previewBox.innerHTML = '';
     codeState.className = 'code-state';
@@ -104,7 +81,7 @@
   // Karta tak, jak bude v galerii.
   async function renderCard() {
     const data = validate();
-    const style = await decode(data.code);
+    const style = await TG.decodeCode(data.code);
     const item = {
       title: data.title, nickname: user ? user.nickname : '', created_at: Date.now(), style: style,
       font_name: fontName.value.trim(), font_url: fontUrl.value.trim()
@@ -152,6 +129,9 @@
     backBtn.hidden = step === 1;
     nextBtn.hidden = step === 3;
     submitBtn.hidden = step !== 3;
+    // Aplikace pred otevrenim stranky snimek sama ulozi.
+    imageHow.textContent = fromApp && codeInput.value.trim() === fromApp
+      ? 'Snímek už máš uložený v obrázcích ve složce Tomovnice, bývá první.' : imageHowDefault;
     if (step === 3) renderCard();
   }
 

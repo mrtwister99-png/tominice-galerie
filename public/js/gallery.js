@@ -187,18 +187,6 @@
     return btn;
   }
 
-  function makeCopyButton(item) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'btn btn-primary btn-copy';
-    btn.textContent = 'Zkopírovat kód';
-    btn.addEventListener('click', function (event) {
-      event.stopPropagation();
-      TG.copyCode(item);
-    });
-    return btn;
-  }
-
   function favLabel(item) {
     return item.favorited ? '♥ Uloženo' : '♡ Uložit';
   }
@@ -275,7 +263,7 @@
     foot.appendChild(makeFavButton(item, true));
     const copies = TG.makeCopiesBadge(item);
     foot.appendChild(copies);
-    foot.appendChild(makeCopyButton(item));
+    foot.appendChild(TG.useButtons(item));
     body.appendChild(foot);
     card.appendChild(body);
 
@@ -665,9 +653,9 @@
     stats.appendChild(makeCopies(item));
     body.appendChild(stats);
 
-    const copy = makeCopyButton(item);
-    copy.classList.add('btn-wide');
-    media.appendChild(copy);
+    const use = TG.useButtons(item);
+    use.classList.add('use-wide');
+    media.appendChild(use);
 
     const actions = element('div', 'detail-actions');
     actions.appendChild(makeStarButton(item));
@@ -706,7 +694,8 @@
     if (link) body.appendChild(link);
 
     body.appendChild(element('h3', 'label', 'Jak použít'));
-    body.appendChild(element('p', 'form-note', 'V Tomovnici: Vzhled a rozložení → Vložit kód → Použít kód.'));
+    body.appendChild(element('p', 'form-note', 
+      'Klepni na Použít, otevře se Tomovnice a vybereš profil. Nebo kód zkopíruj: Vzhled a rozložení → Vložit kód → Použít kód.'));
     body.appendChild(element('div', 'code-box', item.code));
 
     if (item.style && window.TK.tryout) body.appendChild(makeTryout(item.style));
@@ -786,7 +775,7 @@
   }
   // Kdyz si ctenar neco prohlizi, zkousi psat nebo kopiruje, automaticke prepinani se zastavi.
   if (detailContent) detailContent.addEventListener('pointerdown', function (event) {
-    if (event.target.closest('.detail-body, .detail-media > .btn')) stopAuto();
+    if (event.target.closest('.detail-body, .detail-media > .use-row')) stopAuto();
   });
   if (detailContent) {
     let touch = null;
@@ -866,7 +855,12 @@
     const caption = element('figcaption', 'tile-caption');
     caption.appendChild(element('span', 'tile-title', item.title));
     caption.appendChild(TG.makeCopiesBadge(item));
-    caption.appendChild(button('tile-copy', 'Kopírovat', function () { TG.copyCode(item); }));
+    const btns = element('span', 'tile-btns');
+    const use = button('tile-copy tile-use', 'Použít', function () { TG.useCode(item); });
+    use.title = TG.USE_TITLE;
+    btns.appendChild(use);
+    btns.appendChild(button('tile-copy', 'Kopírovat', function () { TG.copyCode(item); }));
+    caption.appendChild(btns);
     figure.appendChild(open);
     figure.appendChild(caption);
     return { item: item, figure: figure, canvas: canvas, offset: offset, visible: !watcher, player: null };
@@ -1295,7 +1289,7 @@
 
     const actions = element('div', 'card-actions');
     actions.appendChild(button('btn', 'Otevřít náhled', function () { openDetail(item, [item]); }));
-    actions.appendChild(makeCopyButton(item));
+    actions.appendChild(TG.useButtons(item));
     card.appendChild(actions);
 
     week = { item: item, canvas: canvas, offset: 0, visible: !watcher, player: null };

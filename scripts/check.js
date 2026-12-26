@@ -122,7 +122,8 @@ async function checkServer() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tg-check-'));
   const port = await freePort();
   const child = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
-    env: Object.assign({}, process.env, { GALLERY_DATA_DIR: dir, PORT: String(port), HOST: '127.0.0.1' }),
+    env: Object.assign({}, process.env, { GALLERY_DATA_DIR: dir, PORT: String(port), HOST: '127.0.0.1',
+      GALLERY_APP_CERTS: ' ' + Array(32).fill('ab').join(':') + ',spatny' }),
     stdio: ['ignore', 'pipe', 'pipe']
   });
   const closed = new Promise(function (resolve) { child.once('close', resolve); });
@@ -141,7 +142,7 @@ async function checkServer() {
 
     const get = async function (route) {
       const res = await fetch('http://127.0.0.1:' + port + route, { redirect: 'manual', signal: AbortSignal.timeout(5000) });
-      return { status: res.status, cache: res.headers.get('cache-control'), text: await res.text() };
+      return { status: res.status, type: res.headers.get('content-type'), cache: res.headers.get('cache-control'), text: await res.text() };
     };
     const api = async function (route) {
       const res = await get(route);
@@ -162,6 +163,17 @@ async function checkServer() {
     // Neprihlaseneho posle /pridat na prihlaseni.
     assert.strictEqual((await get('/pridat')).status, 302);
     assert.strictEqual((await get('/img/ikona.png')).status, 200, 'ikona');
+    // Sdileny vzhled a overeni odkazu pro aplikaci.
+    const shared = await get('/k');
+    assert.strictEqual(shared.status, 200, '/k');
+    assert.ok(shared.text.includes('/js/k.js'), '/k');
+    const links = await get('/.well-known/assetlinks.json');
+    assert.strictEqual(links.status, 200, 'assetlinks');
+    assert.ok(/^application\/json/.test(links.type), 'assetlinks typ');
+    const link = JSON.parse(links.text)[0];
+    assert.deepStrictEqual(link.relation, ['delegate_permission/common.handle_all_urls']);
+    assert.strictEqual(link.target.package_name, 'cz.reallyfast');
+    assert.deepStrictEqual(link.target.sha256_cert_fingerprints.map(function (c) { return c.slice(0, 5); }), ['16:63', 'AB:AB']);
 
     await checkAccount('http://127.0.0.1:' + port);
   } finally {

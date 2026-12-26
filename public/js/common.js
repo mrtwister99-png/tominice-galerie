@@ -202,6 +202,8 @@
   };
 
   function takeCodeFromHash() {
+    // Na /k kod v adrese zustava a nikam se nepresmeruje.
+    if (SHARED) return false;
     let raw = location.hash.slice(1);
     try { raw = decodeURIComponent(raw); } catch (err) { /* zustane, jak je */ }
     if (!/^(?:NICE1|TOMO1|FAZT1)-/.test(raw)) return false;
@@ -211,9 +213,9 @@
     try { sessionStorage.setItem(PENDING, raw); } catch (err) { /* ignore */ }
     return true;
   }
-  const codeArrived = takeCodeFromHash();
-
   const PATH = location.pathname.replace(/\/+$/, '') || '/';
+  const SHARED = PATH === '/k' || PATH === '/k.html';
+  const codeArrived = takeCodeFromHash();
   const HOME = PATH === '/' || PATH === '/index.html';
 
   /* --------------------------------------------------------------- toasts */
@@ -266,23 +268,27 @@
     return ok;
   };
 
+  // Zapocita zkopirovani a prepise pocty na strance; keepalive prezije i odchod do aplikace.
+  function countCopy(item) {
+    if (!item || !item.id) return;
+    TG.api('/api/keyboards/' + item.id + '/copied', { method: 'POST', keepalive: true }).then(function (res) {
+      item.copy_count = res.copy_count;
+      document.querySelectorAll('[data-copies-for="' + item.id + '"]').forEach(function (el) {
+        el.textContent = TG.copiesText(res.copy_count);
+      });
+      document.querySelectorAll('[data-copies-badge="' + item.id + '"]').forEach(function (el) {
+        el.textContent = TG.copiesBadge(res.copy_count);
+        el.title = TG.copiesText(res.copy_count) || 'Zatím nikdo nezkopíroval';
+      });
+    }).catch(function () { /* pocitadlo neni dulezite */ });
+  }
+
   // Prijme klavesnici (pak se zapocita i pocet zkopirovani) nebo jen text kodu.
   TG.copyCode = async function (target) {
     const item = target && typeof target === 'object' ? target : null;
     const code = item ? item.code : target;
     const ok = await TG.copy(code);
-    if (ok && item && item.id) {
-      TG.api('/api/keyboards/' + item.id + '/copied', { method: 'POST' }).then(function (res) {
-        item.copy_count = res.copy_count;
-        document.querySelectorAll('[data-copies-for="' + item.id + '"]').forEach(function (el) {
-          el.textContent = TG.copiesText(res.copy_count);
-        });
-        document.querySelectorAll('[data-copies-badge="' + item.id + '"]').forEach(function (el) {
-          el.textContent = TG.copiesBadge(res.copy_count);
-          el.title = TG.copiesText(res.copy_count) || 'Zatím nikdo nezkopíroval';
-        });
-      }).catch(function () { /* pocitadlo neni dulezite */ });
-    }
+    if (ok) countCopy(item);
     TG.toast(
       ok
         ? 'Zkopírováno. V Tomovnici: Vzhled a rozložení → Vložit kód.'
@@ -290,6 +296,52 @@
       ok ? 'success' : 'error'
     );
     return ok;
+  };
+
+  /* ------------------------------------------------------- pouzit v aplikaci */
+
+  TG.USE_TITLE = 'Otevře Tomovnici a vybereš profil, který se nahradí';
+
+  // Na Androidu otevre aplikaci, jinde kod jen zkopiruje. Volat primo z klepnuti.
+  TG.useCode = function (target) {
+    const item = target && typeof target === 'object' ? target : null;
+    const code = item ? item.code : target;
+    if (!/Android/i.test(navigator.userAgent)) {
+      return TG.copy(code).then(function (ok) {
+        if (ok) countCopy(item);
+        TG.toast('Použít jde jen na telefonu s Androidem. ' +
+          (ok ? 'Kód je zkopírovaný.' : 'Kopírování se nepovedlo, zkopíruj kód ručně.'), ok ? 'success' : 'error');
+      });
+    }
+    if (!TG.validCode(code)) {
+      TG.toast('Tenhle kód aplikace neotevře.', 'error');
+      return;
+    }
+    countCopy(item);
+    const fallback = location.origin + '/k?bez=1#' + code;
+    location.href = 'intent://k/' + code + '#Intent;scheme=tomovnice;package=cz.reallyfast;' +
+      'S.browser_fallback_url=' + encodeURIComponent(fallback) + ';end';
+  };
+
+  /** Radek s tlacitky Pouzit a Kopirovat kod. */
+  TG.useButtons = function (target) {
+    const row = document.createElement('div');
+    row.className = 'use-row';
+    const add = function (className, text, run) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = className;
+      btn.textContent = text;
+      btn.addEventListener('click', function (event) {
+        event.stopPropagation();
+        run(target);
+      });
+      row.appendChild(btn);
+      return btn;
+    };
+    add('btn btn-primary btn-use', 'Použít', TG.useCode).title = TG.USE_TITLE;
+    add('btn btn-copy', 'Kopírovat kód', TG.copyCode);
+    return row;
   };
 
   // Viditelny odznak s poctem zkopirovani (karty, dlazdice nahore).
@@ -360,6 +412,32 @@
   };
 
   /* ------------------------------------------------------ keyboard preview */
+
+  const TOKEN = /(?:NICE1|TOMO1|FAZT1)-([A-Za-z0-9_-]+)/;
+
+  // Rozbali kod primo v prohlizeci (stejny format jako ShareCode v aplikaci).
+  TG.decodeCode = async function (text) {
+    const match = TOKEN.exec(text);
+    if (!match || typeof DecompressionStream === 'undefined') return null;
+    try {
+      const b64 = match[1].replace(/-/g, '+').replace(/_/g, '/');
+      const bytes = Uint8Array.from(atob(b64 + '==='.slice((b64.length + 3) % 4)), function (c) { return c.charCodeAt(0); });
+      const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+      const parts = [];
+      let size = 0;
+      for (;;) {
+        const chunk = await reader.read();
+        if (chunk.done) break;
+        size += chunk.value.length;
+        if (size > 65536) return null;
+        parts.push(chunk.value);
+      }
+      const style = JSON.parse(await new Blob(parts).text());
+      return style && typeof style === 'object' && style.theme ? style : null;
+    } catch (err) {
+      return null;
+    }
+  };
 
   // Nahled se kresli primo z kodu; bez nej radeji nic nevymyslime.
   TG.keyboardPreview = function (item) {
@@ -1065,7 +1143,7 @@
 
   // Po prihlaseni (u registrace az po ulozeni kodu) zpet tam, kam clovek mel namireno.
   document.addEventListener('tg:auth', function () {
-    if (PATH !== '/pridat' && TG.pendingCode()) location.assign('/pridat');
+    if (PATH !== '/pridat' && !SHARED && TG.pendingCode()) location.assign('/pridat');
     else if (wantFav && !HOME) location.assign('/?scope=fav#galerie');
     else if (wantFav) document.dispatchEvent(new CustomEvent('tg:nav', { detail: { go: 'fav' } }));
     wantFav = false;

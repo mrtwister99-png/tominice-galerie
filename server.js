@@ -1063,6 +1063,23 @@ app.get('/api/profile', requireUser, function (req, res) {
 
 /* ------------------------------------------------------------------ pages */
 
+// Overeni odkazu /k pro aplikaci: otisky klicu, kterymi je podepsana.
+const APP_CERT = '16:63:CE:EA:35:1A:8C:2B:A1:0A:E0:17:A6:51:CA:E2:89:D7:68:87:B4:D5:0F:E3:3C:8A:AF:D8:73:39:39:C2';
+const CERT_RE = /^(?:[0-9A-F]{2}:){31}[0-9A-F]{2}$/;
+const APP_CERTS = [APP_CERT].concat(String(process.env.GALLERY_APP_CERTS || '').split(',')
+  .map(function (cert) { return cert.trim().toUpperCase(); })
+  .filter(function (cert) {
+    if (cert && !CERT_RE.test(cert)) console.warn('GALLERY_APP_CERTS: spatny tvar otisku, preskocen: ' + cert);
+    return CERT_RE.test(cert);
+  }));
+
+app.get('/.well-known/assetlinks.json', function (req, res) {
+  res.json([{
+    relation: ['delegate_permission/common.handle_all_urls'],
+    target: { namespace: 'android_app', package_name: 'cz.reallyfast', sha256_cert_fingerprints: APP_CERTS }
+  }]);
+});
+
 app.get('/api/health', function (req, res) {
   res.json({ ok: true, uptime: Math.round(process.uptime()) });
 });
