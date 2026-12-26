@@ -1,6 +1,6 @@
 'use strict';
 
-/* TOMOVNICE GALLERY – homepage and user page: hero, random tiles, grid, stars, pagination, detail */
+/* TOMOVNICE GALLERY – homepage and user page: design of the day, wall of live keyboards, stars, pagination, showroom */
 
 (function () {
   const TG = window.TG;
@@ -18,10 +18,10 @@
     pageList: [],
     items: new Map(),
     totalPages: 1,
-    total: 0
+    total: 0,
+    sizes: { big: [], mid: [] }
   };
 
-  const showcase = document.getElementById('showcase');
   const grid = document.getElementById('gallery-grid');
   const emptyBox = document.getElementById('empty-state');
   const pagination = document.getElementById('pagination');
@@ -41,6 +41,8 @@
   const userPage = document.getElementById('user-page');
   const detailDialog = document.getElementById('detail-dialog');
   const detailContent = document.getElementById('detail-content');
+
+  const calm = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
   if (!grid) return;
 
@@ -238,32 +240,34 @@
     return p;
   }
 
+  // Ziva klavesnice do dlazdice; bez rozbaleneho vzhledu jen hlaska.
   function makeMedia(item) {
-    const media = document.createElement('div');
-    media.className = 'card-media';
-    media.appendChild(TG.keyboardPreview(item));
+    const media = element('div', 'card-media');
+    media.appendChild(item.style && window.TK.alive ? window.TK.alive(item.style, item.title) : TG.keyboardPreview(item));
     return media;
   }
 
+  // Dlazdice zdi: velikost urcuje, kolikrat se klavesnice zkopirovala.
   function buildCard(item) {
-    const card = document.createElement('article');
-    card.className = 'card';
+    const size = state.sizes.big.indexOf(item.id) >= 0 ? 'big' : state.sizes.mid.indexOf(item.id) >= 0 ? 'mid' : 'small';
+    const card = element('article', 'card wall-card size-' + size);
     card.tabIndex = 0;
     card.setAttribute('role', 'button');
     card.dataset.id = String(item.id);
-    card.setAttribute('aria-label', item.title + ' od @' + item.nickname + ', otevřít detail');
-
+    card.setAttribute('aria-label', item.title + ' od @' + item.nickname + ', otevřít v showroomu');
+    TG.skin(card, item.style);
     card.appendChild(makeMedia(item));
 
     const body = element('div', 'card-body');
     body.appendChild(TG.cardHead(item, userUrl(item.nickname)));
-    if ((item.tags || []).length) body.appendChild(makeTags(item));
-
+    if (size !== 'small') {
+      if (size === 'mid' && item.description) body.appendChild(element('p', 'wall-desc', item.description));
+      if ((item.tags || []).length) body.appendChild(makeTags(item));
+    }
     const foot = element('div', 'card-foot');
     foot.appendChild(makeStarButton(item, true));
-    foot.appendChild(makeFavButton(item, true));
-    const copies = TG.makeCopiesBadge(item);
-    foot.appendChild(copies);
+    if (size !== 'small') foot.appendChild(makeFavButton(item, true));
+    foot.appendChild(TG.makeCopiesBadge(item));
     foot.appendChild(TG.useButtons(item));
     body.appendChild(foot);
     card.appendChild(body);
@@ -430,12 +434,11 @@
     }
   }
 
-  /* ------------------------------------------------------------- detail */
+  /* ----------------------------------------------------------- showroom */
 
   const TRAILS = { line: 'Čára', dashed: 'Čárkovaná', fire: 'Oheň', pixel: 'Pixelová', wavy: 'Vlnitá' };
   const ANIMS = { neon: 'Neon', paint: 'Výplň', ghost: 'Text', flip: 'Otočení písmen', pixel: 'Pixelious' };
-  let detailPlayer = null;
-  let tryout = null;
+  let stage = null;   // klavesnice k psani v showroomu
 
   function element(tag, className, text) {
     const el = document.createElement(tag);
@@ -521,57 +524,20 @@
     return list;
   }
 
-  // Textove pole a klikaci klavesnice pod nim.
-  function makeTryout(style) {
-    const box = element('div', 'try');
-    box.appendChild(element('h3', 'label', 'Vyzkoušej si psaní'));
-    const field = element('textarea', 'short');
-    field.maxLength = 280;
-    field.placeholder = 'Klepej na klávesy níže…';
-    field.setAttribute('aria-label', 'Zkušební text');
-    box.appendChild(field);
-    const canvas = element('canvas', 'kb-canvas try-canvas');
-    canvas.setAttribute('role', 'img');
-    canvas.setAttribute('aria-label', 'Klávesnice na zkoušku klepání');
-    box.appendChild(canvas);
-    box.appendChild(element('p', 'form-note', 'Klepni na klávesu nebo přejeď prstem přes písmena a uvidíš efekty vzhledu. Tah tu slovo nepíše, jen ukazuje stopu a animaci.'));
-    tryout = window.TK.tryout(canvas, style, function (key) {
-      if (key === '\b') field.value = Array.from(field.value).slice(0, -1).join('');
-      else if (field.value.length + key.length <= 280) field.value += key;
-      field.scrollTop = field.scrollHeight;
-    });
-    // Kdo zkousi psat, tomu ukazka neodskoci jinam.
-    box.addEventListener('focusin', stopAuto);
-    return box;
-  }
-
-  function stopTryout() {
-    if (tryout) tryout.stop();
-    tryout = null;
-  }
-
   let detailList = [];
 
-  // Nahodny rezim (z dlazdic nahore): dalsi klavesnice se losuje ze vsech a ukazka sama strida klepani a tah.
-  let detailRandom = null;
-  let autoTimer = 0;
-  const TAP_PHASE_MS = 6300, SWIPE_PHASE_MS = 6400;
-
   function openDetail(item, list) {
-    detailRandom = null;
     detailList = list && list.indexOf(item) >= 0 ? list : [item];
     showDetail(item);
   }
 
-  function openRandom(item) {
-    detailRandom = { history: [], auto: true };
-    detailList = allRandom.length ? allRandom : [item];
-    showDetail(item);
-  }
-
-  // Zkus: velky nahled, ve kterem se listuje vsemi klavesnicemi.
-  function openTry() {
-    const list = allRandom.length ? allRandom : state.pageList;
+  // Zkus: showroom vsech klavesnic, zacina designem dne.
+  async function openTry() {
+    let list = [];
+    try {
+      list = ((await TG.api('/api/keyboards/random')).items || []).map(canon);
+    } catch (err) { list = state.pageList.slice(); }
+    if (day) list = [day.item].concat(list.filter(function (it) { return it.id !== day.item.id; }));
     if (list.length) openDetail(list[0], list);
     else TG.toast('Zatím tu není žádná klávesnice.');
   }
@@ -583,67 +549,14 @@
     return arrow;
   }
 
-  function pickRandom() {
-    const current = detailDialog._item;
-    const seen = detailRandom.history.concat(current);
-    let fresh = detailList.filter(function (it) { return seen.indexOf(it) < 0; });
-    if (!fresh.length) {
-      detailRandom.history = [];
-      fresh = detailList.filter(function (it) { return it !== current; });
-    }
-    return fresh.length ? fresh[Math.floor(Math.random() * fresh.length)] : null;
+  function stopStage() {
+    if (stage) stage.stop();
+    stage = null;
   }
 
-  function setPhase(phase) {
-    const squares = detailContent.querySelectorAll('.kb-side canvas');
-    squares.forEach(function (c, i) {
-      c.classList.toggle('is-live', phase === (i === 0 ? 'tap' : 'swipe'));
-      c.classList.toggle('is-idle', phase !== (i === 0 ? 'tap' : 'swipe'));
-    });
-  }
-
-  function clearAuto() {
-    clearTimeout(autoTimer);
-    autoTimer = 0;
-  }
-
-  function runAuto() {
-    clearAuto();
-    if (!detailRandom || !detailRandom.auto || !detailDialog.open) return;
-    setPhase('tap');
-    autoTimer = setTimeout(function () {
-      setPhase('swipe');
-      autoTimer = setTimeout(function () { stepDetail(1); }, SWIPE_PHASE_MS);
-    }, TAP_PHASE_MS);
-  }
-
-  function showDetail(item) {
-    if (!detailDialog || !detailContent) return;
-    clearAuto();
-    detailDialog._item = item;
-    detailContent.innerHTML = '';
-    if (detailPlayer) detailPlayer.stop();
-    detailPlayer = null;
-    stopTryout();
-    stopShowcase();
-
-    const accent = item.style && /^#[0-9a-f]{6}$/i.test(item.style.accent_color || '') ? item.style.accent_color : '';
-    detailDialog.style.borderColor = accent || 'transparent';
-
-    const media = element('div', 'detail-media');
-    const stage = element('div', 'detail-stage');
-    media.appendChild(stage);
-    let canvas = null;
-    if (item.style) {
-      canvas = element('canvas', 'kb-canvas');
-      canvas.setAttribute('role', 'img');
-      canvas.setAttribute('aria-label', 'Ukázka psaní tahem na klávesnici ' + item.title);
-      stage.appendChild(window.TK.combo(canvas, item.style));
-    } else {
-      stage.appendChild(TG.keyboardPreview(item));
-    }
-
-    const body = element('div', 'detail-body');
+  // Nazev, autor, popis a vse, co design obsahuje.
+  function makeInfo(item) {
+    const info = element('div', 'room-info');
 
     const head = element('div', 'detail-head');
     head.appendChild(TG.avatar(item.nickname, 'avatar-big'));
@@ -657,10 +570,10 @@
     meta.title = 'Přidáno ' + TG.formatDate(item.created_at);
     who.appendChild(meta);
     head.appendChild(who);
-    body.appendChild(head);
+    info.appendChild(head);
 
-    if (item.description) body.appendChild(element('p', 'detail-desc', item.description));
-    if ((item.tags || []).length) body.appendChild(makeTags(item));
+    if (item.description) info.appendChild(element('p', 'detail-desc', item.description));
+    if ((item.tags || []).length) info.appendChild(makeTags(item));
 
     const stats = element('div', 'detail-stats');
     const stars = element('span', 'card-stars');
@@ -668,26 +581,22 @@
     stars.dataset.starsFor = String(item.id);
     stats.appendChild(stars);
     stats.appendChild(makeCopies(item));
-    body.appendChild(stats);
-
-    const use = TG.useButtons(item);
-    use.classList.add('use-wide');
-    media.appendChild(use);
+    info.appendChild(stats);
 
     const actions = element('div', 'detail-actions');
     actions.appendChild(makeStarButton(item));
     actions.appendChild(makeFavButton(item));
     const me = TG.current();
     if (!me || me.id !== item.user_id) actions.appendChild(makeFollowButton(item.nickname, item.author_followed));
-    body.appendChild(actions);
+    info.appendChild(actions);
 
     // Snimek hned za akcemi: u vlastniho pisma je to jedine misto, kde je videt.
     if (item.image_path) {
-      body.appendChild(element('h3', 'label', TG.hasOwnFont(item) ? 'Takhle vypadá s vlastním písmem' : 'Snímek od autora'));
+      info.appendChild(element('h3', 'label', TG.hasOwnFont(item) ? 'Takhle vypadá s vlastním písmem' : 'Snímek od autora'));
       const img = element('img', 'shot');
       img.src = item.image_path;
       img.alt = 'Snímek klávesnice ' + item.title;
-      body.appendChild(img);
+      info.appendChild(img);
     }
 
     if (item.style) {
@@ -700,103 +609,90 @@
       right.appendChild(palette(item.style));
       columns.appendChild(left);
       columns.appendChild(right);
-      body.appendChild(columns);
+      info.appendChild(columns);
       if (!TG.hasOwnFont(item) && !window.TK.fontAvailable(window.TK.model(item.style).s)) {
-        body.appendChild(element('p', 'form-note', 'Písmo tohoto vzhledu je v náhledu nahrazené systémovým.'));
+        info.appendChild(element('p', 'form-note', 'Písmo tohoto vzhledu tu nemáme, klávesnice má systémové.'));
       }
     } else if (TG.hasOwnFont(item)) {
-      body.appendChild(element('p', 'form-note', 'Vlastní písmo: ' + (item.font_name || 'bez názvu')));
+      info.appendChild(element('p', 'form-note', 'Vlastní písmo: ' + (item.font_name || 'bez názvu')));
     }
     const link = fontLink(item);
-    if (link) body.appendChild(link);
+    if (link) info.appendChild(link);
 
-    body.appendChild(element('h3', 'label', 'Jak použít'));
-    body.appendChild(element('p', 'form-note', 
+    info.appendChild(element('h3', 'label', 'Jak použít'));
+    info.appendChild(element('p', 'form-note',
       'Klepni na Použít, otevře se Tomovnice a vybereš profil. Nebo kód zkopíruj: Vzhled a rozložení → Vložit kód → Použít kód.'));
-    body.appendChild(element('div', 'code-box', item.code));
+    info.appendChild(element('div', 'code-box', item.code));
+    return info;
+  }
 
-    if (item.style && window.TK.tryout) body.appendChild(makeTryout(item.style));
+  function showDetail(item) {
+    if (!detailDialog || !detailContent) return;
+    detailDialog._item = item;
+    stopStage();
+    detailContent.innerHTML = '';
+    TG.tint(item.style);
+    // Bez vzhledu zustanou vychozi barvy okna.
+    detailDialog.removeAttribute('style');
+    detailDialog.classList.remove('skin');
+    TG.skin(detailDialog, item.style);
 
-    const at = detailList.indexOf(item);
-    if (detailList.length > 1) {
-      stage.appendChild(makeArrow('prev', 'Předchozí klávesnice', '<path d="M15 5l-7 7 7 7"/>', -1));
-      stage.appendChild(makeArrow('next', detailRandom ? 'Další náhodná klávesnice' : 'Další klávesnice', '<path d="M9 5l7 7-7 7"/>', 1));
+    const room = element('div', 'room-in');
+    room.appendChild(makeInfo(item));
+
+    const desk = element('div', 'room-desk');
+    const row = element('div', 'room-row');
+    const many = detailList.length > 1;
+    if (many) row.appendChild(makeArrow('prev', 'Předchozí klávesnice', '<path d="M15 5l-7 7 7 7"/>', -1));
+    if (item.style && window.TK.stage) {
+      stage = window.TK.stage(item.style, { title: item.title, script: detailList.indexOf(item) });
+      row.appendChild(stage.field);
+    } else {
+      row.appendChild(TG.keyboardPreview(item));
+    }
+    if (many) row.appendChild(makeArrow('next', 'Další klávesnice', '<path d="M9 5l7 7-7 7"/>', 1));
+    desk.appendChild(row);
+    desk.appendChild(TG.useButtons(item));
+    if (stage) desk.appendChild(stage.canvas);
+    room.appendChild(desk);
+
+    if (many) {
       const nav = element('div', 'detail-nav');
-      if (detailRandom) {
-        const auto = button('btn btn-small', detailRandom.auto ? '⏸ Automaticky' : '▶ Automaticky', function () {
-          detailRandom.auto = !detailRandom.auto;
-          auto.textContent = detailRandom.auto ? '⏸ Automaticky' : '▶ Automaticky';
-          auto.setAttribute('aria-pressed', String(detailRandom.auto));
-          if (detailRandom.auto) runAuto();
-          else { clearAuto(); setPhase(''); }
-        });
-        auto.setAttribute('aria-pressed', String(detailRandom.auto));
-        nav.appendChild(auto);
-      } else {
-        nav.appendChild(element('span', 'detail-pos', (at + 1) + ' / ' + detailList.length));
-      }
+      nav.appendChild(element('span', 'detail-pos', (detailList.indexOf(item) + 1) + ' / ' + detailList.length));
       detailContent.appendChild(nav);
     }
-    detailContent.appendChild(media);
-    detailContent.appendChild(body);
+    detailContent.appendChild(room);
     if (!detailDialog.open) detailDialog.showModal();
-    detailDialog.scrollTop = 0;
-    if (canvas) detailPlayer = window.TK.play(canvas, item.style);
-    runAuto();
+    if (stage) stage.field.focus({ preventScroll: true });
   }
 
   function stepDetail(delta) {
-    const before = detailDialog._item;
-    const arrow = document.activeElement && document.activeElement.closest('.detail-arrow');
-    const side = arrow ? (arrow.classList.contains('prev') ? '.prev' : '.next') : '';
-    moveDetail(delta);
-    if (detailDialog._item === before) return;
-    detailContent.querySelector('.detail-stage').classList.add(delta < 0 ? 'from-left' : 'from-right');
-    const again = side && detailContent.querySelector('.detail-arrow' + side);
-    if (again) again.focus({ preventScroll: true });
-  }
-
-  function moveDetail(delta) {
-    if (detailRandom) {
-      let target;
-      if (delta < 0) {
-        target = detailRandom.history.pop() || pickRandom();
-      } else {
-        target = pickRandom();
-        if (target) detailRandom.history.push(detailDialog._item);
-      }
-      if (target) showDetail(target);
-      return;
-    }
     if (detailList.length < 2) return;
     const at = (detailList.indexOf(detailDialog._item) + delta + detailList.length) % detailList.length;   // dokola
-    openDetail(detailList[at], detailList);
+    showDetail(detailList[at]);
+    detailContent.querySelector('.room-in').classList.add(delta < 0 ? 'from-left' : 'from-right');
   }
 
-  // Sipky na klavesnici a tah prstem do stran listuji detailem.
+  // Pocitacova klavesnice: sipky listuji, ostatni pise na klavesnici v showroomu nebo na designu dne.
   document.addEventListener('keydown', function (event) {
-    if (!detailDialog || !detailDialog.open || event.altKey || event.ctrlKey || event.metaKey) return;
-    if (/^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName)) return;
-    if (event.key === 'ArrowLeft') { event.preventDefault(); stepDetail(-1); }
-    if (event.key === 'ArrowRight') { event.preventDefault(); stepDetail(1); }
+    const target = event.target;
+    if (detailDialog && detailDialog.open) {
+      if (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
+      const over = target.closest && target.closest('dialog');
+      if (over && over !== detailDialog) return;
+      const plain = !event.altKey && !event.ctrlKey && !event.metaKey;
+      if (plain && event.key === 'ArrowLeft') { event.preventDefault(); stepDetail(-1); return; }
+      if (plain && event.key === 'ArrowRight') { event.preventDefault(); stepDetail(1); return; }
+      if (target.closest && target.closest('button, a') && (event.key === 'Enter' || event.key === ' ')) return;
+      if (stage && stage.key(event)) event.preventDefault();
+    } else if (day && target === day.stage.field && day.stage.key(event)) event.preventDefault();
   });
-  function stopAuto() {
-    if (!detailRandom || !detailRandom.auto) return;
-    detailRandom.auto = false;
-    clearAuto();
-    setPhase('');
-    const toggle = detailContent.querySelector('.detail-nav .btn[aria-pressed]');
-    if (toggle) { toggle.textContent = '▶ Automaticky'; toggle.setAttribute('aria-pressed', 'false'); }
-  }
-  // Kdyz si ctenar neco prohlizi, zkousi psat nebo kopiruje, automaticke prepinani se zastavi.
-  if (detailContent) detailContent.addEventListener('pointerdown', function (event) {
-    if (event.target.closest('.detail-body, .detail-media > .use-row')) stopAuto();
-  });
+
   if (detailContent) {
     let touch = null;
     detailContent.addEventListener('touchstart', function (event) {
-      // Ve zkousce psani se tahne po klavesach, tam nelistujeme.
-      if (event.touches.length !== 1 || event.target.closest('.try')) { touch = null; return; }
+      // Na klavesnici se pise tahem, tam nelistujeme.
+      if (event.touches.length !== 1 || event.target.closest('.stage-kb')) { touch = null; return; }
       touch = { x: event.touches[0].clientX, y: event.touches[0].clientY };
     }, { passive: true });
     detailContent.addEventListener('touchend', function (event) {
@@ -809,162 +705,9 @@
   }
 
   if (detailDialog) detailDialog.addEventListener('close', function () {
-    clearAuto();
-    if (detailPlayer) detailPlayer.stop();
-    detailPlayer = null;
-    stopTryout();
-    startShowcase();
+    stopStage();
+    detailContent.innerHTML = '';
   });
-
-  /* ------------------------------------------------ vic klavesnic najednou */
-
-  // Kazda dlazdice prehrava psani tahem; bezi jen ty, ktere jsou na obrazovce.
-  let tiles = [];
-  let week = null;   // ukazka "Klavesnice tydne" nahore; stejna pravidla jako u dlazdic
-  const watcher = window.IntersectionObserver ? new IntersectionObserver(function (entries) {
-    entries.forEach(function (entry) {
-      const tile = week && week.canvas === entry.target ? week :
-        tiles.find(function (t) { return t.canvas === entry.target; });
-      if (!tile) return;
-      tile.visible = entry.isIntersecting;
-      syncTile(tile);
-    });
-  }) : null;
-
-  function syncTile(tile) {
-    const run = tile.visible && !(detailDialog && detailDialog.open);
-    if (run && !tile.player) tile.player = window.TK.play(tile.canvas, tile.item.style, tile.offset);
-    if (!run && tile.player) {
-      tile.player.stop();
-      tile.player = null;
-    }
-  }
-
-  function stopShowcase() {
-    tiles.concat(week ? [week] : []).forEach(function (tile) {
-      if (tile.player) tile.player.stop();
-      tile.player = null;
-    });
-  }
-
-  function startShowcase() {
-    tiles.forEach(syncTile);
-    if (week) syncTile(week);
-  }
-
-  const TILES = 6;
-  const ROTATE_MS = 4000;
-  const MOVE_MS = 800;
-  let allRandom = [];   // vsechny klavesnice z nahodne zasoby, mezi nimi se losuje v detailu
-  let pool = [];        // fronta klavesnic, ktere cekaji na navrat nahoru
-  let rotateTimer = 0;
-  const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-  function makeTile(source, offset) {
-    const item = canon(source);
-    const figure = element('figure', 'tile');
-    const open = button('tile-open', '', function () { openRandom(item); });
-    open.setAttribute('aria-label', item.title + ', otevřít detail');
-    const canvas = element('canvas', 'kb-canvas');
-    open.appendChild(canvas);
-    const caption = element('figcaption', 'tile-caption');
-    caption.appendChild(element('span', 'tile-title', item.title));
-    caption.appendChild(TG.makeCopiesBadge(item));
-    const btns = element('span', 'tile-btns');
-    const use = button('tile-copy tile-use', 'Použít', function () { TG.useCode(item); });
-    use.title = TG.USE_TITLE;
-    btns.appendChild(use);
-    btns.appendChild(button('tile-copy', 'Kopírovat', function () { TG.copyCode(item); }));
-    caption.appendChild(btns);
-    figure.appendChild(open);
-    figure.appendChild(caption);
-    return { item: item, figure: figure, canvas: canvas, offset: offset, visible: !watcher, player: null };
-  }
-
-  function watchTile(tile) {
-    if (watcher) watcher.observe(tile.canvas);
-    else syncTile(tile);
-  }
-
-  function setupShowcase(items) {
-    stopShowcase();
-    if (watcher) {
-      watcher.disconnect();
-      if (week) watcher.observe(week.canvas);
-    }
-    clearInterval(rotateTimer);
-    showcase.innerHTML = '';
-    tiles = items.slice(0, TILES).map(function (item, index) { return makeTile(item, index * 1400); });
-    pool = items.slice(TILES);
-    allRandom = items.map(canon);
-    pool = allRandom.slice(TILES);
-    tiles.forEach(function (tile) {
-      showcase.appendChild(tile.figure);
-      watchTile(tile);
-    });
-    document.getElementById('showcase-section').hidden = !tiles.length;
-    rotateTimer = setInterval(rotate, ROTATE_MS);
-  }
-
-  function slide(el, x, y, leaving, delay) {
-    const away = 'translate(' + x + 'px, ' + y + 'px)';
-    return el.animate(
-      [{ transform: leaving ? 'none' : away }, { transform: leaving ? away : 'none' }],
-      { duration: MOVE_MS, delay: delay || 0, easing: 'ease-in-out', fill: leaving ? 'forwards' : 'backwards' });
-  }
-
-  // Posuv po radach, jedna rada po druhe: spodni rada odjede doprava, az je pryc, sjede o radu niz
-  // rada nad ni, pak dalsi, a nakonec nahoru prijede zleva nova rada.
-  function rotate() {
-    if (document.hidden || (detailDialog && detailDialog.open)) return;
-    // Pod mysi nebo pri ovladani klavesnici se nehybe.
-    if ((window.matchMedia('(hover: hover)').matches && showcase.matches(':hover')) || showcase.querySelector(':focus-visible')) return;
-    const columns = getComputedStyle(showcase).gridTemplateColumns.split(' ').length;
-    if (tiles.length <= columns) return;
-
-    const before = tiles.map(function (t) { return t.figure.getBoundingClientRect(); });
-    const stay = tiles.slice(0, tiles.length - columns);
-    const leaving = tiles.slice(tiles.length - columns);
-    leaving.forEach(function (tile) { pool.push(tile.item); });
-    const coming = pool.splice(0, columns).map(function (item, i) { return makeTile(item, leaving[i].offset); });
-
-    // Odjizdejici dlazdice zustanou na miste mimo mrizku, dokud nezmizi za okrajem.
-    const base = showcase.getBoundingClientRect();
-    leaving.forEach(function (tile, i) {
-      const at = before[stay.length + i], style = tile.figure.style;
-      if (watcher) watcher.unobserve(tile.canvas);
-      if (tile.player) tile.player.stop();
-      tile.player = null;
-      tile.figure.inert = true;
-      style.position = 'absolute';
-      style.left = (at.left - base.left) + 'px';
-      style.top = (at.top - base.top) + 'px';
-      style.width = at.width + 'px';
-      style.height = at.height + 'px';
-    });
-    tiles = coming.concat(stay);
-    showcase.prepend.apply(showcase, coming.map(function (t) { return t.figure; }));
-    coming.forEach(watchTile);
-
-    if (calm) {
-      leaving.forEach(function (tile) { tile.figure.remove(); });
-      return;
-    }
-    const screen = document.documentElement.clientWidth;
-    leaving.forEach(function (tile, i) {
-      const done = function () { tile.figure.remove(); };
-      slide(tile.figure, screen - before[stay.length + i].left, 0, true).finished.then(done, done);
-    });
-    const rows = Math.ceil(stay.length / columns);
-    stay.forEach(function (tile, i) {
-      const now = tile.figure.getBoundingClientRect();
-      const row = Math.floor(i / columns);
-      slide(tile.figure, before[i].left - now.left, before[i].top - now.top, false, (rows - row) * MOVE_MS);
-    });
-    coming.forEach(function (tile) {
-      slide(tile.figure, -tile.figure.getBoundingClientRect().right, 0, false, rows * MOVE_MS);
-    });
-  }
 
   /* --------------------------------------------------------- pagination */
 
@@ -1041,7 +784,7 @@
   }
 
   function skeletonCard() {
-    const card = element('div', 'card skeleton-card');
+    const card = element('div', 'card wall-card skeleton-card size-small');
     card.setAttribute('aria-hidden', 'true');
     card.appendChild(element('div', 'skeleton sk-media'));
     card.appendChild(element('div', 'skeleton sk-line'));
@@ -1052,32 +795,7 @@
   function showSkeletons() {
     grid.innerHTML = '';
     grid.setAttribute('aria-busy', 'true');
-    for (let i = 0; i < 6; i++) grid.appendChild(skeletonCard());
-  }
-
-  async function loadFeatured() {
-    if (!showcase) return;
-    // Hned ukaz prazdne dlazdice, ať stranka neskace.
-    if (!tiles.length) {
-      const section = document.getElementById('showcase-section');
-      showcase.innerHTML = '';
-      for (let i = 0; i < TILES; i++) {
-        const sk = element('figure', 'tile skeleton-tile');
-        sk.setAttribute('aria-hidden', 'true');
-        sk.appendChild(element('div', 'skeleton sk-media'));
-        showcase.appendChild(sk);
-      }
-      section.hidden = false;
-    }
-    try {
-      const data = await TG.api('/api/keyboards/random');
-      setupShowcase(data.items || []);
-    } catch (err) {
-      if (!tiles.length) {
-        showcase.innerHTML = '';
-        document.getElementById('showcase-section').hidden = true;
-      }
-    }
+    for (let i = 0; i < 8; i++) grid.appendChild(skeletonCard());
   }
 
   // Prazdny stav podle toho, kdo se dival a co.
@@ -1127,6 +845,7 @@
       const data = await TG.api('/api/keyboards?' + query.toString());
       state.total = data.total;
       state.totalPages = data.totalPages;
+      state.sizes = data.sizes || { big: [], mid: [] };
       if (state.page > data.totalPages) {
         state.page = data.totalPages;
         return loadGallery();
@@ -1231,7 +950,7 @@
   const emptyReset = document.getElementById('empty-reset');
   if (emptyReset) emptyReset.addEventListener('click', resetFilters);
 
-  /* ------------------------------------------------- hero, tyden a tvurci */
+  /* ------------------------------------------------- design dne a tvurci */
 
   function setStat(id, value, one, few, many) {
     const el = document.getElementById(id);
@@ -1254,63 +973,52 @@
     }
   }
 
-  function dropWeek() {
-    if (!week) return;
-    if (watcher) watcher.unobserve(week.canvas);
-    if (week.player) week.player.stop();
-    week = null;
-  }
+  let day = null;   // design dne: { item, stage }
 
-  async function loadWeek() {
-    const card = document.getElementById('week-card');
+  async function loadDay() {
+    const card = document.getElementById('day-card');
     if (!card) return;
     let item = null;
     try {
-      item = (await TG.api('/api/keyboards/week')).item;
+      item = (await TG.api('/api/keyboards/day')).item;
     } catch (err) { /* bez dat se karta schova */ }
-    dropWeek();
+    if (day) day.stage.stop();
+    day = null;
     card.innerHTML = '';
     card.hidden = !item || !item.style;
     card.closest('.hero').classList.toggle('solo', card.hidden);
     if (card.hidden) return;
     item = canon(item);
+    TG.skin(card, item.style);
+    // Vybrany design (showroom otevreny driv, nez se nacetl den) ma prednost.
+    if (!(detailDialog && detailDialog.open)) TG.tint(item.style);
 
-    const top = element('div', 'week-top');
-    top.appendChild(element('span', 'week-badge', 'Klávesnice týdne'));
+    const top = element('div', 'day-top');
+    top.appendChild(element('span', 'day-badge', 'Design dne'));
     const stars = element('span', 'card-stars');
     TG.setStars(stars, item.star_count);
     stars.dataset.starsFor = String(item.id);
     top.appendChild(stars);
     card.appendChild(top);
 
-    const canvas = element('canvas', 'kb-canvas');
-    canvas.setAttribute('role', 'img');
-    canvas.setAttribute('aria-label', 'Živá ukázka klávesnice ' + item.title);
-    canvas.style.aspectRatio = window.TK.WIDTH + ' / ' + window.TK.model(item.style).L.height;
-    card.appendChild(canvas);
-
-    const who = element('div', 'card-head');
-    who.appendChild(TG.avatar(item.nickname));
-    const main = element('div', 'card-who');
-    main.appendChild(element('h2', 'week-title', item.title));
+    const who = element('div', 'day-who');
+    who.appendChild(element('h2', 'day-title', item.title));
     const by = element('p', 'card-author', 'od ');
     const author = element('a', 'author-link', '@' + item.nickname);
     author.href = userUrl(item.nickname);
     by.appendChild(author);
-    main.appendChild(by);
-    main.appendChild(makeCopies(item));
-    who.appendChild(main);
+    who.appendChild(by);
     card.appendChild(who);
 
-    const actions = element('div', 'card-actions');
-    actions.appendChild(button('btn', 'Otevřít náhled', function () {
-      openDetail(item, [item].concat(allRandom.filter(function (it) { return it !== item; })));
-    }));
-    actions.appendChild(TG.useButtons(item));
-    card.appendChild(actions);
+    const live = window.TK.stage(item.style, { title: item.title, script: 0 });
+    card.appendChild(live.field);
+    card.appendChild(live.canvas);
 
-    week = { item: item, canvas: canvas, offset: 0, visible: !watcher, player: null };
-    watchTile(week);
+    const actions = element('div', 'day-actions');
+    actions.appendChild(TG.useButtons(item));
+    actions.appendChild(button('btn', 'Showroom', openTry));
+    card.appendChild(actions);
+    day = { item: item, stage: live };
   }
 
   async function loadCreators() {
@@ -1375,8 +1083,7 @@
       wantedScope = '';
       state.page = 1;
     }
-    loadFeatured();
-    loadWeek();
+    loadDay();
     loadGallery();
   });
 
@@ -1390,7 +1097,7 @@
     syncControls();
     markNav();
     loadStats();
-    Promise.all([loadFeatured(), loadWeek(), loadGallery(), loadCreators()]).then(function () {
+    Promise.all([loadDay(), loadGallery(), loadCreators()]).then(function () {
       if (startTry) openTry();
       if (startHash === '#galerie' || startHash === '#tvurci') {
         if (startHash === '#tvurci') { state.navCreators = true; markNav(); }

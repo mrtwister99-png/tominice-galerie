@@ -184,6 +184,22 @@ async function checkBackup() {
   console.log('OK: zaloha a obnova v poradku.');
 }
 
+// Tah po stredech klaves musi najit napsane slovo.
+function checkWords(text) {
+  const words = require('../public/js/kb-words.js');
+  words.setWords(text);
+  const keys = new Map();
+  ['qwertzuiop', 'asdfghjkl', 'yxcvbnm'].forEach(function (row, r) {
+    row.split('').forEach(function (c, i) { keys.set(c, { x: (i + [0.5, 1, 2][r]) * 39, y: 55 * r }); });
+  });
+  ['ahoj', 'klávesnice', 'tomovnice', 'děkuji'].forEach(function (word) {
+    const path = words.plain(word).split('').map(function (c) { return keys.get(c); });
+    assert.strictEqual(words.decode(path, keys, 39, 3)[0], word, 'tah: ' + word);
+  });
+  assert.deepStrictEqual(words.decode([keys.get('a')], keys, 39, 3), []);
+  assert.ok(words.complete('klav', 3).includes('klávesnice'), 'dokonceni slova');
+}
+
 // Spusti server nad docasnou slozkou dat, zkusi trasy a vse uklidi. Ziva data se nedotkne.
 async function checkServer() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tg-check-'));
@@ -221,8 +237,19 @@ async function checkServer() {
     assert.deepStrictEqual(await api('/api/stats'), { keyboards: seeds.length, authors: 1, copies: 0 });
     const creators = await api('/api/creators');
     assert.deepStrictEqual(creators.items, [{ nickname: 'tomovnice', keyboardCount: seeds.length, copies: 0, stars: 0 }]);
-    const week = await api('/api/keyboards/week');
-    assert.ok(week.item && week.item.style, 'klavesnice tydne');
+    const day = await api('/api/keyboards/day');
+    assert.ok(day.item && day.item.style, 'design dne');
+    assert.strictEqual((await api('/api/keyboards/day')).item.id, day.item.id, 'design dne se behem dne nemeni');
+    // Velikost dlazdic: bez zkopirovani jsou vsechny male, pak je velka ta zkopirovana.
+    const list = JSON.parse((await get('/api/keyboards')).text);
+    assert.deepStrictEqual(list.sizes, { big: [], mid: [] }, 'velikosti dlazdic');
+    const copied = list.items[2].id;
+    await fetch('http://127.0.0.1:' + port + '/api/keyboards/' + copied + '/copied', { method: 'POST' });
+    assert.deepStrictEqual(JSON.parse((await get('/api/keyboards')).text).sizes, { big: [copied], mid: [] }, 'nejkopirovanejsi je velka');
+    // Slova pro zkousku psani a slovo z tahu.
+    const file = await get('/slova/cs.txt');
+    assert.strictEqual(file.status, 200, 'slova');
+    checkWords(file.text);
 
     const home = await get('/');
     assert.strictEqual(home.status, 200);

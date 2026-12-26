@@ -28,7 +28,6 @@
   const previewFile = document.getElementById('file-preview');
   const previewImg = document.getElementById('file-preview-img');
 
-  let imageUrl = null;
   let step = 1;
   let user = null;
   let fromApp = '';   // kod, ktery prisel z adresy
@@ -197,32 +196,9 @@
   }
   document.addEventListener('tg:code', fillPending);
 
-  fileInput.addEventListener('change', function () {
-    errorEl.textContent = '';
-    const file = fileInput.files && fileInput.files[0];
-    if (imageUrl) {
-      URL.revokeObjectURL(imageUrl);
-      imageUrl = null;
-    }
-    if (!file) {
-      if (previewFile) previewFile.hidden = true;
-      return;
-    }
-    if (file.type !== 'image/jpeg' && file.type !== 'image/png') {
-      errorEl.textContent = 'Obrázek musí být JPG nebo PNG.';
-      fileInput.value = '';
-      if (previewFile) previewFile.hidden = true;
-      return;
-    }
-    if (file.size > 2 * 1024 * 1024) {
-      errorEl.textContent = 'Obrázek je větší než 2 MB.';
-      fileInput.value = '';
-      if (previewFile) previewFile.hidden = true;
-      return;
-    }
-    imageUrl = URL.createObjectURL(file);
-    if (previewImg) previewImg.src = imageUrl;
-    if (previewFile) previewFile.hidden = false;
+  const photo = TG.photoInput(fileInput, function (url) {
+    if (url) previewImg.src = url;
+    previewFile.hidden = !url;
   });
 
   form.addEventListener('submit', async function (event) {
@@ -247,8 +223,8 @@
       body.append('tags', tagPicker.get().join(','));
       body.append('font_name', fontName.value.trim());
       body.append('font_url', fontUrl.value.trim());
-      const file = fileInput.files && fileInput.files[0];
-      if (file) body.append('image', file);
+      const image = await photo.get();
+      if (image) body.append('image', image, 'snimek.jpg');
 
       await TG.api('/api/keyboards', { method: 'POST', body: body });
       TG.clearPendingCode();

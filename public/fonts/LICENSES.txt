@@ -7,3 +7,7 @@ Pisma pouzita v nahledech klavesnic:
 - Gameplay (c) 2014 GeronimoFonts - CC BY-SA 3.0 (http://creativecommons.org/licenses/by-sa/3.0/)
 - Vectroid (Ray Larabie) - volne dilo (public domain)
 - You are Gone (Raymond Larabie) - CC0 1.0
+
+Slova pro zkousku psani (public/slova/cs.txt):
+
+- Frekvencni seznam lemmat CNK - CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), vyber slov, doplneno o bezne tvary

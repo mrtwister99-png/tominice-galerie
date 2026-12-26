@@ -578,7 +578,7 @@
     } else if (k.kind === 'mode') {
       ctx.font = '600 ' + Math.min(L.rowH * 0.27, L.unit * 0.36) + 'px ' + SYSTEM_FONT;
       ctx.fillStyle = css(fg);
-      ctx.fillText('?123', cx, baseline(ctx, cy));
+      ctx.fillText(k.label || '?123', cx, baseline(ctx, cy));
     } else {
       drawIcon(ctx, k.kind, cx, cy, Math.min(k.vw, k.h) * 0.2, css(fg));
     }
@@ -648,7 +648,7 @@
     words.forEach(function (word, i) {
       ctx.font = (i === 1 ? '600 ' : '') + size + 'px ' + SYSTEM_FONT;
       ctx.fillStyle = css(i === 1 ? th.barAccent : th.barText);
-      ctx.fillText(word, W * (i * 2 + 1) / 6, baseline(ctx, bar / 2));
+      ctx.fillText(word, W * (i * 2 + 1) / 6, baseline(ctx, bar / 2), W / 3 - 10);
     });
     ctx.fillStyle = css(th.textDim, 0.5);
     ctx.fillRect(W / 3, bar * 0.25, 1, bar * 0.5);
@@ -658,6 +658,8 @@
   TK.css = css;
   TK.mix = mix;
   TK.luminance = lum;
+  TK.contrast = contrast;
+  TK.hex = hex;
   TK.col = col;
   TK.rainbow = rainbow;
   TK.local = local;

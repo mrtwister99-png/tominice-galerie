@@ -143,10 +143,12 @@
   const editFontName = document.getElementById('edit-font-name');
   const editFontUrl = document.getElementById('edit-font-url');
   let editing = null;
+  let editPhoto = null;
 
   function openEdit(item) {
     editing = item;
     editForm.reset();
+    editPhoto.clear();
     TG.clearFieldErrors(editForm);
     editName.value = item.title;
     editDesc.value = item.description || '';
@@ -162,18 +164,11 @@
 
   if (editForm) {
     editDesc.addEventListener('input', function () { editDescCount.textContent = editDesc.value.length + ' / 300'; });
-    editFile.addEventListener('change', function () {
-      const file = editFile.files && editFile.files[0];
-      if (!file) return;
-      if ((file.type !== 'image/jpeg' && file.type !== 'image/png') || file.size > 2 * 1024 * 1024) {
-        TG.fieldError(editFile, 'Obrázek musí být JPG nebo PNG do 2 MB.');
-        editFile.value = '';
-        return;
-      }
-      TG.clearFieldErrors(editForm);
-      editImg.src = URL.createObjectURL(file);
-      editImgBox.hidden = false;
-      editRemove.checked = false;
+    editPhoto = TG.photoInput(editFile, function (url) {
+      const old = editing && editing.image_path;
+      editImgBox.hidden = !url && !old;
+      if (url || old) editImg.src = url || old;
+      if (url) editRemove.checked = false;
     });
     editForm.addEventListener('submit', async function (event) {
       event.preventDefault();
@@ -193,8 +188,8 @@
         body.append('font_name', editFontName.value.trim());
         body.append('font_url', editFontUrl.value.trim());
         if (editRemove.checked) body.append('removeImage', '1');
-        const file = editFile.files && editFile.files[0];
-        if (file) body.append('image', file);
+        const image = await editPhoto.get();
+        if (image) body.append('image', image, 'snimek.jpg');
         await TG.api('/api/keyboards/' + editing.id, { method: 'PUT', body: body });
         editDialog.close();
         TG.toast('Změny uloženy.', 'success');

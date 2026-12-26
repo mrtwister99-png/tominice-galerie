@@ -1,8 +1,8 @@
 'use strict';
 
 /*
- * Zkouseni psani v detailu: klikaci klavesnice na platne s efekty vzhledu po klepnuti a tahu.
- * Tah slovo nepise, jen ukazuje stopu a animaci. Smycka bezi, jen dokud neco dobiha.
+ * Klavesnice, na ktere se opravdu pise: klepani, tah pres pismena, podrzeni, velka pismena a znaky pod ?123.
+ * Sama nic neuklada, jen hlasi, co se napsalo (onKey, onSwipe, onPick). Smycka bezi, jen dokud neco dobiha.
  */
 
 (function () {
@@ -13,23 +13,43 @@
   const BUBBLE_MS = 220;
   const BUBBLE_RADIUS = 19;
   const SWIPE_FROM = 0.6;     // o kolik sirky klavesy se musi prst posunout, aby to byl tah
+  const LONG_MS = 380;        // podrzeni: znak z rohu klavesy, mazani se opakuje
+  const REPEAT_MS = 70;
+  const PRESS_MS = 90;        // jak dlouho "drzi" klavesa stisknuta z programu
+  // Znaky pod ?123 po radach 10 + 9 + 7; bez rady cislic je prvni rada z cislic.
+  const SIGNS = '@#€_&-+()/*"\':;!?%=~<>{}[]';
+  const SIGNS_NUM = '1234567890@#€&-+()/*"\':;!?';
 
-  TK.tryout = function (canvas, style, onKey) {
+  /**
+   * on.key(znak), on.swipe(draha prstu), on.pick(cislo navrhu), on.touch() pri kazdem dotyku.
+   * bar() vraci tri navrhy do radku nad klavesami, nebo null.
+   */
+  TK.tryout = function (canvas, style, on) {
     const m = TK.model(style);
-    const letters = m.L.keys.map(function (k) { return k.c; });
+    const keys = m.L.keys;
+    const letters = keys.map(function (k) { return k.c; });
+    const hints = keys.map(function (k) { return k.hint; });
+    const signs = [];
+    let at = 0;
+    keys.forEach(function (k, i) {
+      if (k.kind === 'char' && /\p{L}/u.test(k.c)) signs[i] = (m.s.show_number_row ? SIGNS : SIGNS_NUM)[at++];
+    });
+    // Stredy pismen pro slovo z tahu.
+    const centers = new Map();
+    keys.forEach(function (k, i) { if (signs[i]) centers.set(k.c, { x: k.x + k.w / 2, y: k.y + k.h / 2, i: i }); });
+
     const still = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     const moving = !still && !!(TK.tap && TK.anim && TK.anim.livePath);
     let taps = [];         // zive klepnuti: { index, seq, time, hold, label }
-    let gesture = null;    // prst na klavesnici
+    let gesture = null;    // prst na klavesnici, nebo tah z programu (auto)
     let trace = null;      // dobihajici tah: { path, start, end }
     let seq = 0;
     let frame = 0;
-    let shift = false;
+    let shift = false, sym = false;
     let running = true;
+    let timer = 0;
 
     canvas.style.aspectRatio = TK.WIDTH + ' / ' + m.L.height;
-    // Tah prstem nesmi posouvat stranku.
-    canvas.style.touchAction = 'none';
 
     function highlight(amount) {
       return function (ctx, k) {
@@ -43,9 +63,14 @@
       };
     }
 
+    function charAt(i, big) {
+      if (sym && signs[i]) return signs[i];
+      return big ? letters[i].toLocaleUpperCase('cs-CZ') : letters[i];
+    }
+
     // Efekt po klepnuti maji jako v aplikaci jen znaky a mezernik; ostatni klavesy se jen promacknou.
     function hasEffect(index) {
-      const kind = m.L.keys[index].kind;
+      const kind = keys[index].kind;
       return moving && (kind === 'char' || kind === 'space');
     }
 
@@ -62,8 +87,33 @@
       return age < Math.max(HOLD_MS, tap.hold) ? { press: 1, under: highlight(0.18) } : {};
     }
 
+    function drawBar(ctx) { TK.drawBar(ctx, m, on.bar ? on.bar() : null); }
+
+    // Tah z programu: prst jede po stredech klaves.
+    function ride(now) {
+      const g = gesture, q = Math.min(1, (now - g.start) / g.time);
+      const d = g.length * (0.5 - Math.cos(Math.PI * q) / 2);
+      let i = 1;
+      while (i < g.stops.length - 1 && g.stops[i].d < d) i++;
+      const a = g.stops[i - 1], b = g.stops[i], part = b.d - a.d;
+      const f = part > 0 ? Math.min(1, (d - a.d) / part) : 1;
+      g.x = a.x + (b.x - a.x) * f;
+      g.y = a.y + (b.y - a.y) * f;
+      if (q < 1) return;
+      g.path.add(g.x, g.y, g.time);
+      endPath(g);
+      gesture = null;
+      g.done();
+    }
+
+    function endPath(g) {
+      g.path.finish();
+      trace = { path: g.path, start: g.start, end: g.path.swipe + g.path.settle() };
+    }
+
     function paint(now) {
       if (!running) return;
+      if (gesture && gesture.auto) ride(now);
       if (trace && now - trace.start >= trace.end) trace = null;
       taps = taps.filter(function (tap) { return tap.hold === Infinity || now - tap.time < life(tap); });
       // I kdyz prst stoji, draha pokracuje v case (ocas dojizdi).
@@ -72,9 +122,12 @@
       const ctx = TK.fit(canvas, m);
       if (!ctx) return;
       const fx = new Map();
-      m.L.keys.forEach(function (k, i) {
-        if (k.kind === 'char') k.c = shift ? letters[i].toLocaleUpperCase('cs-CZ') : letters[i];
-        if (shift && k.kind === 'shift') fx.set(i, { under: highlight(0.3) });
+      keys.forEach(function (k, i) {
+        if (k.kind === 'char') {
+          k.c = charAt(i, shift);
+          k.hint = sym && signs[i] ? '' : hints[i];
+        } else if (k.kind === 'mode') k.label = sym ? 'ABC' : '?123';
+        if (shift && !sym && k.kind === 'shift') fx.set(i, { under: highlight(0.3) });
       });
       taps.forEach(function (tap) { fx.set(tap.index, Object.assign({}, fx.get(tap.index), look(tap, now))); });
 
@@ -82,17 +135,17 @@
       const path = gesture && gesture.path ? gesture.path : trace && trace.path;
       if (path) {
         const t = gesture && gesture.path ? path.swipe - 1 : now - trace.start;
-        TK.anim.scene(ctx, m, path, t, { start: 0, swipe: path.swipe }, function () { TK.drawBar(ctx, m, null); }, fx);
+        TK.anim.scene(ctx, m, path, t, { start: 0, swipe: path.swipe }, function () { drawBar(ctx); }, fx);
       } else {
         TK.draw(ctx, m, fx);
-        TK.drawBar(ctx, m, null);
+        drawBar(ctx);
       }
 
       if (!moving) return;
       const effect = TK.tap.effect(m.s);
       taps.forEach(function (tap) {
         if (!hasEffect(tap.index)) return;
-        const k = m.L.keys[tap.index];
+        const k = keys[tap.index];
         const age = now - tap.time;
         TK.tap.over(ctx, m, k, tap.index, age, effect, fx.get(tap.index), tap.seq);
         if (m.s.key_popup && k.kind === 'char' && age < Math.max(BUBBLE_MS, tap.hold)) {
@@ -131,7 +184,7 @@
     // Klavesa pod prstem; pri prekryvu rad vyhrava ta s blizsim stredem.
     function keyAt(p) {
       let best = -1, near = Infinity;
-      m.L.keys.forEach(function (k, i) {
+      keys.forEach(function (k, i) {
         if (p.x < k.x || p.x >= k.x + k.w || p.y < k.y || p.y >= k.y + k.h) return;
         const d = Math.abs(p.y - (k.y + k.h / 2));
         if (d < near) { near = d; best = i; }
@@ -139,42 +192,70 @@
       return best;
     }
 
-    function type(index) {
-      const key = m.L.keys[index];
-      if (key.kind === 'shift') {
-        shift = !shift;
-      } else if (key.kind === 'back') {
-        onKey('\b');
-      } else if (key.kind === 'space') {
-        onKey(' ');
-      } else if (key.kind === 'enter') {
-        onKey('\n');
-      } else if (key.kind === 'char') {
-        onKey(shift ? letters[index].toLocaleUpperCase('cs-CZ') : letters[index]);
+    function type(index, held) {
+      const key = keys[index];
+      if (key.kind === 'shift') shift = !shift;
+      else if (key.kind === 'mode') { sym = !sym; shift = false; }
+      else if (key.kind === 'back') on.key('\b');
+      else if (key.kind === 'space') on.key(' ');
+      else if (key.kind === 'enter') on.key('\n');
+      else if (key.kind === 'char') {
+        const c = held || charAt(index, shift);
         shift = false;
+        on.key(c);
       }
-      // Klavesy ?123 a makro tady nic nepisou.
+      // Klavesa makra tady nic nepise.
     }
 
+    function push(index, hold, label) {
+      const tap = { index: index, seq: seq++, time: performance.now(), hold: hold, label: label };
+      taps = taps.filter(function (other) { return other.index !== index; });
+      taps.push(tap);
+      return tap;
+    }
     function letGo(tap) {
-      tap.hold = performance.now() - tap.time;
+      if (tap) tap.hold = performance.now() - tap.time;
+    }
+    function drop() {
+      clearTimeout(timer);
+      if (gesture) letGo(gesture.tap);
+      gesture = null;
+    }
+
+    // Podrzena klavesa: znak z rohu, u mazani opakovani.
+    function held() {
+      if (!gesture || gesture.path || gesture.auto) return;
+      const key = keys[gesture.index];
+      if (key.kind === 'back') {
+        gesture.repeated = true;
+        on.key('\b');
+        timer = setTimeout(held, REPEAT_MS);
+        refresh();
+      } else if (key.kind === 'char' && key.hint) {
+        gesture.held = shift ? key.hint.toLocaleUpperCase('cs-CZ') : key.hint;
+        gesture.tap.label = gesture.held;
+        refresh();
+      }
     }
 
     function down(event) {
       if (event.button !== 0) return;
       const p = point(event);
-      const index = p ? keyAt(p) : -1;
-      if (index < 0) return;
-      // Predchozi nepusteny prst se pusti bez napsani.
-      if (gesture) letGo(gesture.tap);
-      // Dalsi dotyk ukonci dobihajici tah.
+      if (!p) return;
+      if (on.touch) on.touch();
+      const index = keyAt(p);
+      if (index < 0) {
+        const words = p.y < m.L.bar && on.bar && on.bar();
+        const n = Math.min(2, Math.floor(p.x / (TK.WIDTH / 3)));
+        if (words && words[n]) { on.pick(n); refresh(); }
+        return;
+      }
+      // Predchozi nepusteny prst se pusti bez napsani; dalsi dotyk ukonci i dobihajici tah.
+      drop();
       trace = null;
-      const now = performance.now();
-      const k = m.L.keys[index];
-      const tap = { index: index, seq: seq++, time: now, hold: Infinity, label: k.c };
-      taps = taps.filter(function (other) { return other.index !== index; });
-      taps.push(tap);
-      gesture = { pointer: event.pointerId, tap: tap, index: index, start: now, x: p.x, y: p.y, moves: [{ x: p.x, y: p.y, t: 0 }], path: null };
+      const tap = push(index, Infinity, charAt(index, shift));
+      gesture = { pointer: event.pointerId, tap: tap, index: index, start: tap.time, x: p.x, y: p.y, moves: [{ x: p.x, y: p.y, t: 0 }], path: null };
+      timer = setTimeout(held, LONG_MS);
       try { canvas.setPointerCapture(event.pointerId); } catch (err) { /* prst uz je pryc */ }
       refresh();
     }
@@ -186,56 +267,102 @@
       const t = performance.now() - gesture.start;
       gesture.x = p.x;
       gesture.y = p.y;
+      gesture.moves.push({ x: p.x, y: p.y, t: t });
       if (gesture.path) {
         gesture.path.add(p.x, p.y, t);
         return;
       }
-      const k = m.L.keys[gesture.index];
+      const k = keys[gesture.index];
       // Tah zacina jen na pismenu.
-      if (!moving || !TK.anim.isLetter(k)) return;
-      gesture.moves.push({ x: p.x, y: p.y, t: t });
+      if (!TK.anim.isLetter(k) || gesture.held) return;
       const from = gesture.moves[0];
       if (keyAt(p) === gesture.index || Math.hypot(p.x - from.x, p.y - from.y) <= SWIPE_FROM * k.w) return;
+      clearTimeout(timer);
+      if (!moving) { gesture.slid = true; return; }   // bez animaci slovo vznikne taky, jen se nic nekresli
       const path = TK.anim.livePath(m);
-      gesture.moves.forEach(function (move) { path.add(move.x, move.y, move.t); });
+      gesture.moves.forEach(function (one) { path.add(one.x, one.y, one.t); });
       gesture.path = path;
-      taps = taps.filter(function (tap) { return tap !== gesture.tap; });
+      const mine = gesture.tap;
+      taps = taps.filter(function (tap) { return tap !== mine; });
       request();
     }
 
     // Znak se napise az pri pusteni.
     function up(event) {
       if (!gesture || event.pointerId !== gesture.pointer) return;
+      clearTimeout(timer);
       const done = gesture;
       gesture = null;
+      const p = point(event);
+      if (p) done.moves.push({ x: p.x, y: p.y, t: 0 });
       if (done.path) {
-        const p = point(event);
         if (p) done.path.add(p.x, p.y, performance.now() - done.start);
-        done.path.finish();
-        trace = { path: done.path, start: done.start, end: done.path.swipe + done.path.settle() };
-      } else {
-        type(done.index);
-        letGo(done.tap);
-      }
+        endPath(done);
+      } else letGo(done.tap);
+      if (done.path || done.slid) {
+        const big = shift;
+        shift = false;
+        on.swipe(done.moves, big);
+      } else if (!done.repeated) type(done.index, done.held);
       refresh();
     }
     function cancel(event) {
       if (!gesture || event.pointerId !== gesture.pointer) return;
-      letGo(gesture.tap);
-      gesture = null;
+      drop();
       refresh();
     }
 
     const events = { pointerdown: down, pointermove: move, pointerup: up, pointercancel: cancel, lostpointercapture: cancel };
-    Object.keys(events).forEach(function (name) { canvas.addEventListener(name, events[name]); });
+    if (on.key) {
+      // Tah prstem nesmi posouvat stranku.
+      canvas.style.touchAction = 'none';
+      Object.keys(events).forEach(function (name) { canvas.addEventListener(name, events[name]); });
+    }
 
     const watcher = window.ResizeObserver ? new ResizeObserver(function () { paint(performance.now()); }) : null;
     if (watcher) watcher.observe(canvas);
     TK.load(m).then(function () { paint(performance.now()); });
 
     return {
+      model: m,
+      centers: centers,
+      refresh: refresh,
+      setShift: function (value) { shift = value; },
+      /** Promackne klavesu se znakem (i z pocitacove klavesnice); nic nepise. */
+      press: function (c) {
+        const kind = { '\b': 'back', '\n': 'enter', ' ': 'space' }[c];
+        const low = c.toLocaleLowerCase('cs-CZ');
+        let index = keys.findIndex(function (k, i) { return kind ? k.kind === kind : k.kind === 'char' && (letters[i] === low || (sym && signs[i] === c)); });
+        if (index < 0 && !kind) {
+          const p = TK.words.plain(c);
+          index = keys.findIndex(function (k, i) { return k.kind === 'char' && (letters[i] === p || hints[i] === c); });
+        }
+        if (index >= 0) push(index, PRESS_MS, kind ? '' : c);
+        refresh();
+      },
+      /** Prejede slovo sam jako prstem; po dojeti zavola done(). */
+      glide: function (word, done) {
+        const stops = [];
+        TK.words.plain(word).replace(/(.)\1+/g, '$1').split('').forEach(function (c) {
+          const k = centers.get(c), before = stops[stops.length - 1];
+          if (k) stops.push({ x: k.x, y: k.y, d: before ? before.d + Math.hypot(k.x - before.x, k.y - before.y) : 0 });
+        });
+        if (!moving || stops.length < 2) { done(); refresh(); return; }
+        drop();
+        trace = null;
+        shift = false;
+        const length = stops[stops.length - 1].d;
+        gesture = {
+          auto: true, tap: null, start: performance.now(), time: 350 + length * 1.5, length: length, stops: stops,
+          x: stops[0].x, y: stops[0].y, path: TK.anim.livePath(m), done: done
+        };
+        request();
+      },
+      /** Zrusi rozjety tah z programu. */
+      halt: function () { if (gesture && gesture.auto) drop(); },
       stop: function () {
         running = false;
+        clearTimeout(timer);
         cancelAnimationFrame(frame);
         if (watcher) watcher.disconnect();
         Object.keys(events).forEach(function (name) { canvas.removeEventListener(name, events[name]); });

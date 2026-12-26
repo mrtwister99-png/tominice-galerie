@@ -181,6 +181,185 @@
       !/^[\d.]+$/.test(host) && host.charAt(0) !== '[' && !/(^|\.)localhost$/.test(host);
   };
 
+  /* --------------------------------------------------------- barvy designu */
+
+  // Posune barvu k bile nebo cerne, dokud neni proti podkladu dost videt.
+  function visible(color, back, min) {
+    const TK = window.TK;
+    const goal = TK.luminance(back) > 0.5 ? [0, 0, 0] : [255, 255, 255];
+    let c = color;
+    for (let t = 0.1; TK.contrast(c, back) < min && t <= 1.01; t += 0.1) c = TK.mix(color, goal, Math.min(1, t));
+    return c;
+  }
+  // Ztmavi barvu, aby na ni sel cist bily text.
+  function deep(color, min) {
+    const TK = window.TK;
+    let c = color;
+    for (let t = 0.08; TK.contrast(c, [255, 255, 255]) < min && t < 1; t += 0.04) c = TK.mix(color, [0, 0, 0], t);
+    return c;
+  }
+  function vivid(c) {
+    const hi = Math.max.apply(null, c), lo = Math.min.apply(null, c);
+    return hi ? (hi - lo) / hi * Math.sqrt(hi / 255) : 0;
+  }
+  function onColor(c) {
+    const TK = window.TK;
+    return TK.contrast(c, [255, 255, 255]) >= TK.contrast(c, [17, 17, 19]) ? [255, 255, 255] : [17, 17, 19];
+  }
+  function setVars(el, vars) {
+    Object.keys(vars).forEach(function (key) { el.style.setProperty(key, vars[key]); });
+  }
+
+  /** Oblece prvek do barev vzhledu: podklad, pole, text i tlacitka. */
+  TG.skin = function (el, style) {
+    if (!style || !window.TK) return;
+    const TK = window.TK, m = TK.model(style), th = m.th;
+    const card = th.bg, field = TK.mix(card, th.barText, 0.1);
+    const text = visible(m.rb.indexOf('custom_text') >= 0 ? th.barText : th.text, field, 6);
+    const accent = visible(th.accent, card, 2.6);
+    const dim = TK.hex(visible(TK.mix(text, card, 0.4), field, 4.6));
+    el.classList.add('skin');
+    setVars(el, {
+      '--card': TK.hex(card), '--field': TK.hex(field), '--text': TK.hex(text), '--dim': dim, '--dim-bg': dim,
+      '--soft': TK.hex(visible(TK.mix(text, card, 0.12), field, 5)), '--line': TK.css(th.barText, 0.18),
+      '--accent': TK.hex(accent), '--on-accent': TK.hex(onColor(accent)), '--link': TK.hex(visible(accent, field, 4.6)),
+      '--star': TK.hex(visible([255, 214, 10], field, 3)), '--fav': TK.hex(visible([255, 138, 181], field, 4.5))
+    });
+  };
+
+  const TINT = 'tg_tint';
+
+  /** Preleje celou stranku do barev vzhledu; dalsi stranky si je vezmou s sebou. */
+  TG.tint = function (style) {
+    if (!style || !window.TK) return;
+    const TK = window.TK, m = TK.model(style), th = m.th;
+    const rank = [th.accent, TK.col(m.s.glow_color, th.accent), TK.col(m.s.neon_color, th.accent), TK.col(m.s.outline_color, th.accent), th.key, th.text]
+      .sort(function (a, b) { return vivid(b) - vivid(a); });
+    // Akcent ma prednost, ostatni barvy jen kdyz je sedy.
+    if (vivid(th.accent) > 0.35) rank.unshift(th.accent);
+    // Stranku plni podklad nebo klavesy designu, zari na ni jeho nejsytejsi barva.
+    const base = [th.bg, th.key].find(function (c) { return vivid(c) > 0.2; }) || rank[0];
+    const accent = visible(th.accent, [27, 27, 31], 3);
+    const vars = {
+      '--accent': TK.hex(accent), '--on-accent': TK.hex(onColor(accent)), '--link': TK.hex(visible(accent, [38, 38, 43], 5)),
+      '--page-a': TK.hex(deep(base, 11)), '--page-b': TK.hex(deep(TK.mix(base, [90, 90, 96], 0.5), 7.5)), '--glow': TK.hex(deep(rank[0], 5))
+    };
+    setVars(document.documentElement, vars);
+    paintBar(vars);
+    try { sessionStorage.setItem(TINT, JSON.stringify(vars)); } catch (err) { /* ignore */ }
+  };
+  function paintBar(vars) {
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta && vars['--page-a']) meta.content = vars['--page-a'];
+  }
+  (function () {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(TINT)) || {}, vars = {};
+      Object.keys(saved).forEach(function (key) {
+        if (/^--[a-z-]+$/.test(key) && /^#[0-9a-f]{6}$/i.test(saved[key])) vars[key] = saved[key];
+      });
+      setVars(document.documentElement, vars);
+      paintBar(vars);
+    } catch (err) { /* prvni navsteva */ }
+  })();
+
+  /* -------------------------------------------------------- fotka k nahrani */
+
+  const PHOTO_SIDE = 1600, PHOTO_BYTES = 2 * 1024 * 1024 - 4096;
+
+  // Zmensi fotku primo v prohlizeci a ulozi ji jako JPG. Tim zmizi i poloha a dalsi udaje o fotce.
+  function shrinkPhoto(file) {
+    return new Promise(function (resolve, reject) {
+      const url = URL.createObjectURL(file), img = new Image();
+      const bad = function (text) { URL.revokeObjectURL(url); reject(new Error(text)); };
+      img.onerror = function () { bad('Tenhle obrázek prohlížeč neumí otevřít. Zkus JPG, PNG nebo snímek obrazovky.'); };
+      img.onload = function () {
+        const k = Math.min(1, PHOTO_SIDE / Math.max(img.naturalWidth, img.naturalHeight, 1));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(img.naturalWidth * k));
+        canvas.height = Math.max(1, Math.round(img.naturalHeight * k));
+        const ctx = canvas.getContext('2d');
+        if (!ctx) { bad('Obrázek se nepodařilo zpracovat.'); return; }
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const attempt = function (quality) {
+          canvas.toBlob(function (blob) {
+            if (blob && blob.size <= PHOTO_BYTES) { URL.revokeObjectURL(url); resolve(blob); }
+            else if (blob && quality > 0.4) attempt(quality - 0.15);
+            else bad('Obrázek se nepodařilo zpracovat.');
+          }, 'image/jpeg', quality);
+        };
+        attempt(0.92);
+      };
+      img.src = url;
+    });
+  }
+
+  /**
+   * Pole pro fotku: vezme jakykoli obrazek a pripravi ho k odeslani; chyba se ukaze primo pod polem.
+   * onReady(adresa) dostane adresu nahledu, nebo '' kdyz fotka neni. Vraci { get(), clear() }, get() pocka na zpracovani.
+   */
+  TG.photoInput = function (input, onReady) {
+    const note = document.createElement('p');
+    note.className = 'photo-note';
+    note.setAttribute('role', 'status');
+    input.insertAdjacentElement('afterend', note);
+    let job = Promise.resolve(null), turn = 0, url = '', waiting = 0;
+
+    function say(text, bad) {
+      note.textContent = text;
+      note.classList.toggle('bad', !!bad);
+    }
+    function preview(blob) {
+      if (url) URL.revokeObjectURL(url);
+      url = blob ? URL.createObjectURL(blob) : '';
+      onReady(url);
+    }
+    function clear() {
+      turn++;
+      job = Promise.resolve(null);
+      say('');
+      preview(null);
+    }
+
+    input.addEventListener('change', function () {
+      clearTimeout(waiting);
+      const file = input.files && input.files[0];
+      clear();
+      if (!file) return;
+      const mine = turn;
+      say('Připravuju obrázek…');
+      job = shrinkPhoto(file).then(function (blob) {
+        if (mine !== turn) return null;
+        say('Obrázek je připravený.');
+        preview(blob);
+        return blob;
+      }, function (err) {
+        if (mine !== turn) return null;
+        input.value = '';
+        say(err.message, true);
+        return null;
+      });
+    });
+
+    // Nektere prohlizece postavene na WebView vyber souboru vubec neotevrou a nic nereknou.
+    if (/; wv\)/.test(navigator.userAgent)) {
+      input.addEventListener('click', function () {
+        clearTimeout(waiting);
+        waiting = setTimeout(function () {
+          if (document.hasFocus() && document.visibilityState === 'visible' && !(input.files && input.files[0])) {
+            say('Tenhle prohlížeč nenabídl výběr obrázku. Aktualizuj ho, nebo galerii otevři v Chromu.', true);
+          }
+        }, 2500);
+      });
+      input.addEventListener('cancel', function () { clearTimeout(waiting); });
+      window.addEventListener('blur', function () { clearTimeout(waiting); });
+      document.addEventListener('visibilitychange', function () { clearTimeout(waiting); });
+    }
+    return { get: function () { return job; }, clear: clear };
+  };
+
   /* -------------------------------------------------------- kod z adresy */
 
   // Aplikace muze otevrit /pridat#NICE1-...; kod se drzi v teto karte, dokud se neodesle.
@@ -732,7 +911,7 @@
         '</div>' +
       '</dialog>' +
 
-      '<dialog id="detail-dialog" class="modal" aria-label="Detail klávesnice">' +
+      '<dialog id="detail-dialog" class="modal room" aria-label="Showroom klávesnic">' +
         '<div class="modal-card">' +
           '<button type="button" class="modal-close" data-close aria-label="Zavřít">×</button>' +
           '<div id="detail-content"></div>' +

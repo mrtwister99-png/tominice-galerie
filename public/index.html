@@ -7,7 +7,7 @@
 <meta name="description" content="Galerie vlastních vzhledů klávesnice Tomovnice. Offline klávesnice pro Android bez reklam a telemetrie. Vlož kód, stáhni si cizí vzhled.">
 <link rel="icon" type="image/png" href="/img/ikona.png">
 <meta name="theme-color" content="#451515">
-<link rel="stylesheet" href="/css/style.css?v=25">
+<link rel="stylesheet" href="/css/style.css?v=26">
 </head>
 <body>
 <header id="site-header"></header>
@@ -16,7 +16,7 @@
   <section class="hero">
     <div class="hero-main">
       <h1 class="hero-title">Klávesnice, které vytvořili <span class="accent-word">lidé.</span></h1>
-      <p class="hero-text">Vzhledy pro offline klávesnici Tomovnice. Vyber si, klepni na Použít a máš ji v telefonu – nebo se poděl o svoji.</p>
+      <p class="hero-text">Rovnou si na nich piš, tahem i ťukáním. Až se ti některá zalíbí, klepni na Použít a máš ji v telefonu.</p>
       <input type="search" id="search" class="search hero-search" placeholder="Hledat název nebo autora…" maxlength="40" autocomplete="off" enterkeyhint="search" aria-label="Hledat podle názvu nebo autora">
       <a class="btn btn-primary hero-add" href="/pridat">Přidat klávesnici</a>
       <ul class="hero-stats" id="hero-stats" hidden>
@@ -25,17 +25,12 @@
         <li><strong id="stat-copies"></strong><span id="stat-copies-label"></span></li>
       </ul>
     </div>
-    <article class="week-card" id="week-card" aria-label="Klávesnice týdne" hidden></article>
-  </section>
-
-  <section id="showcase-section" aria-labelledby="showcase-title" hidden>
-    <h2 class="section-title" id="showcase-title">Náhodné klávesnice</h2>
-    <div id="showcase" class="showcase"></div>
-    <p class="form-note showcase-note">Klepni na klávesnici a uvidíš ukázku klepání i psaní tahem.</p>
+    <article class="day-card" id="day-card" aria-label="Design dne" hidden></article>
   </section>
 
   <section id="galerie">
-    <h2 class="section-title">Prozkoumat klávesnice</h2>
+    <h2 class="section-title">Živá zeď</h2>
+    <p class="wall-note">Klávesnice na zdi píšou samy. Čím víc lidí si design zkopírovalo, tím větší má dlaždici. Klepni a píšeš na něm ty.</p>
     <div class="pills pills-scroll" id="tag-pills" role="group" aria-label="Štítky"></div>
     <div class="pills pills-scroll pills-small" id="tap-pills" role="group" aria-label="Efekt po klepnutí"></div>
     <div class="filter-bar" id="filter-bar">
@@ -69,7 +64,7 @@
       <button type="button" class="btn btn-small" id="filters-reset">Zrušit filtry</button>
     </div>
     <p id="gallery-count" class="form-note on-bg"></p>
-    <div id="gallery-grid" class="grid" aria-live="polite"></div>
+    <div id="gallery-grid" class="grid wall" aria-live="polite"></div>
     <div id="empty-state" class="empty" hidden>
       <strong id="empty-title">Zatím tu nejsou žádné klávesnice.</strong>
       <div><a class="btn btn-primary" id="empty-add" href="/pridat">Přidat klávesnici</a> <button type="button" class="btn" id="empty-reset" hidden>Zrušit filtry</button></div>
@@ -107,12 +102,14 @@
   </div>
 </footer>
 
-<script src="/js/kb.js?v=16" defer></script>
+<script src="/js/kb.js?v=17" defer></script>
 <script src="/js/kb-swipe.js?v=15" defer></script>
 <script src="/js/kb-fx.js?v=13" defer></script>
 <script src="/js/kb-mini.js?v=15" defer></script>
-<script src="/js/common.js?v=21" defer></script>
-<script src="/js/kb-try.js?v=2" defer></script>
-<script src="/js/gallery.js?v=22" defer></script>
+<script src="/js/common.js?v=22" defer></script>
+<script src="/js/kb-words.js?v=1" defer></script>
+<script src="/js/kb-try.js?v=3" defer></script>
+<script src="/js/kb-stage.js?v=1" defer></script>
+<script src="/js/gallery.js?v=23" defer></script>
 </body>
 </html>

@@ -757,18 +757,43 @@ app.get('/api/creators', function (req, res) {
   });
 });
 
-// Klavesnice tydne: nejvic hvezdicek za poslednich 7 dni, pak celkem, zkopirovani a nejnovejsi.
-app.get('/api/keyboards/week', function (req, res) {
+// Design dne: kazdy den dalsi z nejlepsich (hvezdicky za poslednich 7 dni, pak celkem a zkopirovani).
+// Behem dne se nemeni, i kdyz mezitim pribudou hvezdicky.
+const DAY_CHOICE = 7;
+let dayPick = { day: 0, id: 0 };
+app.get('/api/keyboards/day', function (req, res) {
   const userId = req.user ? req.user.id : -1;
-  const row = db.prepare(
+  const now = new Date();
+  const day = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / DAY;
+  const find = db.prepare(
     'SELECT k.*, u.nickname, ' + FLAG_COLUMNS + ' ' +
-    'FROM keyboards k JOIN users u ON u.id = k.user_id WHERE k.style_json IS NOT NULL ' +
-    'ORDER BY (SELECT COUNT(*) FROM stars s WHERE s.keyboard_id = k.id AND s.created_at > ?) DESC, ' +
-    'k.star_count DESC, k.copy_count DESC, k.created_at DESC, k.id DESC LIMIT 1'
-  ).get(userId, userId, userId, Date.now() - 7 * DAY);
+    'FROM keyboards k JOIN users u ON u.id = k.user_id WHERE k.style_json IS NOT NULL AND k.id = ?'
+  );
+  let row = dayPick.day === day ? find.get(userId, userId, userId, dayPick.id) : null;
+  if (!row) {
+    const best = db.prepare(
+      'SELECT k.id FROM keyboards k WHERE k.style_json IS NOT NULL ' +
+      'ORDER BY (SELECT COUNT(*) FROM stars s WHERE s.keyboard_id = k.id AND s.created_at > ?) DESC, ' +
+      'k.star_count DESC, k.copy_count DESC, k.created_at DESC, k.id DESC LIMIT ' + DAY_CHOICE
+    ).all(Date.now() - 7 * DAY);
+    if (best.length) {
+      dayPick = { day: day, id: best[day % best.length].id };
+      row = find.get(userId, userId, userId, dayPick.id);
+    }
+  }
   res.set('Cache-Control', 'no-store');
   res.json({ item: row ? mapKeyboard(row) : null });
 });
+
+// Velikost dlazdic ve zdi: nejkopirovanejsi klavesnice cele galerie; bez zkopirovani zustane dlazdice mala.
+function wallSizes() {
+  const count = Number(db.prepare('SELECT COUNT(*) AS c FROM keyboards').get().c);
+  const big = Math.min(3, Math.ceil(count * 0.1)), mid = Math.min(9, Math.ceil(count * 0.25));
+  const ids = db.prepare('SELECT id FROM keyboards WHERE copy_count > 0 ' +
+    'ORDER BY copy_count DESC, star_count DESC, created_at DESC, id DESC LIMIT ?').all(big + mid)
+    .map(function (row) { return row.id; });
+  return { big: ids.slice(0, big), mid: ids.slice(big) };
+}
 
 // Verejny profil: prezdivka, pocet klavesnic a soucet hvezdicek (v databazi "stars").
 app.get('/api/users/:nickname', function (req, res) {
@@ -828,6 +853,7 @@ app.get('/api/keyboards', function (req, res) {
     total: data.total,
     page: page,
     pageSize: PAGE_SIZE,
+    sizes: wallSizes(),
     totalPages: Math.max(1, Math.ceil(data.total / PAGE_SIZE)),
     autor: autor,
     sort: sort
