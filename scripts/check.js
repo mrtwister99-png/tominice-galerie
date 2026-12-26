@@ -10,6 +10,9 @@ const path = require('path');
 const { spawn } = require('child_process');
 const zlib = require('zlib');
 const { decodeStyle, extractToken } = require('../lib/sharecode');
+const { createBackup, backupDue } = require('../lib/backup');
+const { execFileSync } = require('child_process');
+const { DatabaseSync } = require('node:sqlite');
 const seeds = require('../seed/styles.json');
 
 assert.deepStrictEqual(seeds.map(function (s) { return s.title; }),
@@ -117,6 +120,70 @@ async function checkAccount(base) {
   assert.strictEqual((await call('POST', '/api/login', '', { nickname: 'zkouska', password: newPass })).status, 200);
 }
 
+// Zaloha a obnova nad docasnymi slozkami.
+async function checkBackup() {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tg-zaloha-'));
+  const dataDir = path.join(tmp, 'data');
+  const dir = path.join(tmp, 'zalohy');
+  const out = path.join(tmp, 'obnova');
+  [path.join(dataDir, 'uploads'), dir, out].forEach(function (d) { fs.mkdirSync(d, { recursive: true }); });
+  const db = new DatabaseSync(path.join(dataDir, 'gallery.db'));
+  try {
+    db.exec('PRAGMA journal_mode = WAL; PRAGMA wal_autocheckpoint = 0; CREATE TABLE t (v TEXT)');
+    db.exec("INSERT INTO t VALUES ('prvni'); PRAGMA wal_checkpoint(TRUNCATE); INSERT INTO t VALUES ('jen ve WAL')");
+    assert.ok(fs.statSync(path.join(dataDir, 'gallery.db-wal')).size > 0, 'WAL');
+    const image = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 255]);
+    fs.writeFileSync(path.join(dataDir, 'uploads', 'a.png'), image);
+    fs.writeFileSync(path.join(dataDir, 'secret.txt'), 'tajne');
+
+    // Peti starsim zalohum se nejstarsi smaze, cizi soubor zustane.
+    const old = [1, 2, 3, 4, 5].map(function (n) { return 'galerie-2020-01-0' + n + '.tar.gz'; });
+    old.concat('jine.tar.gz').forEach(function (n) { fs.writeFileSync(path.join(dir, n), 'x'); });
+    const now = new Date(2026, 2, 25, 23, 30);
+    assert.strictEqual(backupDue(dir, now), true, 'jen stare zalohy');
+    const file = await createBackup({ db: db, dataDir: dataDir, dir: dir, now: now });
+    assert.strictEqual(file, path.join(dir, 'galerie-2026-03-25.tar.gz'));
+    const kept = old.slice(1).concat('galerie-2026-03-25.tar.gz', 'jine.tar.gz').sort();
+    assert.deepStrictEqual(fs.readdirSync(dir).sort(), kept);
+    assert.ok(!fs.existsSync(path.join(dataDir, '.zaloha-tmp')), 'pracovni slozka');
+
+    fs.copyFileSync(file, path.join(out, 'z.tar.gz'));
+    execFileSync('tar', ['-xzf', 'z.tar.gz'], { cwd: out });
+    const restored = path.join(out, 'tominice-galerie-data');
+    const copy = new DatabaseSync(path.join(restored, 'gallery.db'));
+    try {
+      assert.deepStrictEqual(copy.prepare('SELECT v FROM t ORDER BY rowid').all().map(function (r) { return r.v; }),
+        ['prvni', 'jen ve WAL']);
+      assert.strictEqual(copy.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');
+    } finally {
+      copy.close();
+    }
+    assert.ok(fs.readFileSync(path.join(restored, 'uploads', 'a.png')).equals(image), 'obrazek');
+    assert.strictEqual(fs.readFileSync(path.join(restored, 'secret.txt'), 'utf8'), 'tajne');
+
+    assert.strictEqual(backupDue(dir, new Date(2026, 2, 25, 23, 59)), false, 'tentyz den');
+    assert.strictEqual(backupDue(dir, new Date(2026, 2, 31, 23, 59)), false, 'po 6 dnech');
+    assert.strictEqual(backupDue(dir, new Date(2026, 3, 1, 0, 1)), true, 'po 7 dnech');
+    assert.strictEqual(backupDue(dir, new Date(2025, 0, 1)), true, 'datum z budoucnosti neblokuje');
+
+    // Chyba az pri prejmenovani: v ceste stoji slozka, rozdelany soubor se uklidi.
+    const blocked = path.join(dir, 'galerie-2026-04-01.tar.gz');
+    fs.mkdirSync(path.join(blocked, 'x'), { recursive: true });
+    await assert.rejects(createBackup({ db: db, dataDir: dataDir, dir: dir, now: new Date(2026, 3, 1) }));
+    fs.rmSync(blocked, { recursive: true });
+    assert.deepStrictEqual(fs.readdirSync(dir).sort(), kept);
+    // Chyba databaze: stare zalohy zustanou.
+    db.close();
+    await assert.rejects(createBackup({ db: db, dataDir: dataDir, dir: dir, now: new Date(2026, 3, 1) }));
+    assert.deepStrictEqual(fs.readdirSync(dir).sort(), kept);
+    assert.ok(!fs.existsSync(path.join(dataDir, '.zaloha-tmp')), 'pracovni slozka po chybe');
+  } finally {
+    try { db.close(); } catch (err) {}
+    fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+  console.log('OK: zaloha a obnova v poradku.');
+}
+
 // Spusti server nad docasnou slozkou dat, zkusi trasy a vse uklidi. Ziva data se nedotkne.
 async function checkServer() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tg-check-'));
@@ -184,7 +251,7 @@ async function checkServer() {
   console.log('OK: trasy serveru v poradku.');
 }
 
-checkServer().catch(function (err) {
+checkBackup().then(checkServer).catch(function (err) {
   console.error(err);
   process.exitCode = 1;
 });

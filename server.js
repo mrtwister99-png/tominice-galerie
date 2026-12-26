@@ -9,6 +9,7 @@ const express = require('express');
 const { DatabaseSync } = require('node:sqlite');
 const multer = require('multer');
 const { decodeStyle, extractToken } = require('./lib/sharecode');
+const { createBackup, backupDue, resolveBackupDir } = require('./lib/backup');
 const SEEDS = require('./seed/styles.json');
 
 const PORT = process.env.PORT || 3000;
@@ -1122,6 +1123,18 @@ function housekeeping() {
   });
 }
 
+// Kazdou hodinu se podiva, jestli uz uplynul tyden. Chyba server neshodi, zkusi se to priste.
+async function checkBackup() {
+  try {
+    const dir = resolveBackupDir();
+    if (!dir || !backupDue(dir, new Date())) return;
+    const file = await createBackup({ db: db, dataDir: DATA_DIR, dir: dir });
+    console.log('[zaloha] hotovo: ' + file);
+  } catch (err) {
+    console.error('[zaloha] nepovedla se:', err.message);
+  }
+}
+
 let server = null;
 syncSeeds().then(function () {
   backfillTraits();
@@ -1130,6 +1143,10 @@ syncSeeds().then(function () {
   server = app.listen(PORT, HOST, function () {
     console.log('TOMOVNICE GALLERY running on http://' + HOST + ':' + PORT);
     console.log('SQLite: ' + path.join(DATA_DIR, 'gallery.db'));
+    const backups = resolveBackupDir();
+    if (backups) console.log('Zalohy: ' + backups);
+    setTimeout(checkBackup, 60 * 1000).unref();
+    setInterval(checkBackup, HOUR).unref();
   });
 }).catch(function (err) {
   console.error('[start]', err.message);

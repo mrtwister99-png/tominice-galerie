@@ -52,7 +52,30 @@ Homedroid při **Redeploy** vyčistí celou složku nasazení (`git clean -fdx`)
 
 Přidat v galerii hvězdičku, dát **Redeploy** a podívat se, jestli zůstala. Jinou složku jde určit proměnnou `GALLERY_DATA_DIR`.
 
-Data: `gallery.db` (při záloze i `-wal` a `-shm`), `uploads/`, `secret.txt`.
+Data: `gallery.db` (při ruční kopii souborů i `-wal` a `-shm`), `uploads/`, `secret.txt`.
+
+## Záloha a obnova
+
+Na telefonu zatím **nevyzkoušeno**.
+
+Server si jednou týdně sám uloží zálohu: **Interní úložiště → Homedroid → Galerie-zalohy**, soubor `galerie-RRRR-MM-DD.tar.gz`. Ponechává posledních 5.
+
+- Homedroid k tomu potřebuje v nastavení Androidu **Přístup ke všem souborům**. Po povolení restartuj nasazení. Bez něj záloha skončí uvnitř Homedroidu v `/srv/tominice-galerie-zalohy`.
+- Obsah: databáze (`gallery.db`), `secret.txt` a obrázky (`uploads/`).
+- Soubor obsahuje údaje účtů, nikomu ho neposílej.
+- Kopie na stejném telefonu nepomůže při jeho ztrátě nebo poruše. Občas ji zkopíruj do počítače.
+
+Obnova v **Terminálu** Homedroidu (místo `DATUM` dosaď datum ze jména souboru):
+
+1. Zastavit nasazení.
+2. Odložit současná data a rozbalit zálohu:
+
+   ```
+   mv /srv/tominice-galerie-data /srv/tominice-galerie-data-stara
+   tar -xzf "/storage/emulated/0/Homedroid/Galerie-zalohy/galerie-DATUM.tar.gz" -C /srv
+   ```
+
+3. Spustit nasazení.
 
 ## Proměnné prostředí
 
@@ -61,6 +84,7 @@ Data: `gallery.db` (při záloze i `-wal` a `-shm`), `uploads/`, `secret.txt`.
 | `PORT` | port serveru | `3000` |
 | `HOST` | rozhraní | `0.0.0.0` |
 | `GALLERY_DATA_DIR` | databáze a obrázky | `./data` |
+| `GALLERY_BACKUP_DIR` | kam ukládat týdenní zálohy | pod `/srv/` viz Záloha a obnova, jinde vypnuto |
 | `GALLERY_HOST` | veřejný hostname, pokud zápisy končí chybou „Požadavek z cizí stránky“ | – |
 | `GALLERY_IP_SALT` | sůl pro hash IP adres | vygeneruje se do `secret.txt` |
 
