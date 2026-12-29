@@ -313,10 +313,10 @@
     const byOrder = s.glow_style === 'neon' || s.glow_style === 'flip' || s.glow_style === 'turn' || s.glow_style === 'stars';
     stops.forEach(function (stop, n) {
       const k = m.L.keys[stop.i], width = m.W || TK.WIDTH, x = (k.vx + k.vw / 2) / width;
-      const odd = (byOrder ? n : Math.floor(x * 10)) % 2 === 1;
+      const odd = byOrder ? n : Math.floor(x * 10);
       at(stop.i).odd = odd;
       if (s.glow_color === 'rainbow') at(stop.i).doneColor = TK.rainbow(byOrder ? n / Math.max(1, stops.length - 1) : x);
-      else if (s.color2_done !== 'grad' && odd && TK.col(s.glow_color2, null)) at(stop.i).doneColor = TK.col(s.glow_color2);
+      else if (TK.isSecond(s, 'done', 'key', odd) && TK.col(s.glow_color2, null)) at(stop.i).doneColor = TK.col(s.glow_color2);
     });
     // Casovani jako v aplikaci: Postupne (BLINK_*), Vyplneni (FILL_*), Pixelious, Otoceni a Text.
     if (s.glow_style === 'neon') {
@@ -346,7 +346,7 @@
       stops.forEach(function (stop, n) {
         const f = n / Math.max(1, stops.length - 1);
         let glow = at(stop.i).doneColor || TK.col(s.glow_color, m.th.accent);
-        if (s.color2_done === 'grad' && s.glow_color !== 'rainbow' && s.glow_color2) {
+        if (TK.mode2(s, 'done', 'key') === 'grad' && s.glow_color !== 'rainbow' && s.glow_color2) {
           glow = s.glow_color2 === 'rainbow' ? TK.rainbow(f) : TK.mix(glow, TK.col(s.glow_color2, glow), f);
         }
         if (s.glow_style === 'turn') {
@@ -840,7 +840,7 @@
     const begin = timing ? timing.start : START, swipe = timing ? timing.swipe : SWIPE;
     const tNow = t - begin;
     if (tNow < 0) return;
-    const gray = TK.mix(m.th.text, m.th.bg, 0.3), grad = s.color2_swipe === 'grad';
+    const gray = TK.mix(m.th.text, m.th.bg, 0.3), grad = TK.mode2(s, 'swipe', 'key') === 'grad';
     let seq = 0;
     ctx.save();
     samplesFor(m, path, swipe).passed.forEach(function (hit, n) {
@@ -858,7 +858,7 @@
         const x = cx + (rand(seed, i, 2) - 0.5) * size * 0.9 + Math.sin(q * 5 + i * 1.7) * size * 0.22 * q;
         const y = cy + (rand(seed, i, 3) - 0.35) * size * 0.6 - q * q * (0.55 + 0.45 * q) * rise * (0.75 + 0.5 * rand(seed, i, 4));
         const r = size * (0.5 + 0.75 * q) * (0.8 + 0.4 * rand(seed, i, 5));
-        const color = other && (grad ? i % 2 : order % 2) ? other : first;
+        const color = other && (grad ? i % 2 : TK.isSecond(s, 'swipe', 'key', order)) ? other : first;
         ctx.save();
         ctx.globalAlpha = 0.62 * a;
         ctx.translate(x, y);
@@ -892,7 +892,7 @@
       const dx = b.vx + b.vw * place(i, 53) - x0, dy = b.y + b.h * place(i, 54) - y0;
       const grown = 1 - Math.pow(1 - clamp(born / LINE_GROW), 2), gone = Math.pow(clamp(out / LINE_OUT), 2);
       const first = own(s.trace_key_color, x0 + dx / 2) || m.th.accent, other = own(s.trace_key_color2, x0 + dx / 2);
-      const color = !other ? first : s.color2_swipe === 'grad' ? TK.mix(first, other, rand(seed, i, 55)) : i % 2 ? other : first;
+      const color = !other ? first : TK.mode2(s, 'swipe', 'key') === 'grad' ? TK.mix(first, other, rand(seed, i, 55)) : TK.isSecond(s, 'swipe', 'key', i) ? other : first;
       [[2.4, 70 / 255], [1, 1]].forEach(function (pen) {
         ctx.lineWidth = wide * pen[0];
         ctx.strokeStyle = TK.css(color, pen[1]);
@@ -1014,7 +1014,7 @@
       if (s.glow_color === 'rainbow') body = TK.rainbow(f);
       else if (s.glow_color2) {
         const other = s.glow_color2 === 'rainbow' ? TK.rainbow(f) : color2;
-        body = s.color2_done === 'grad' ? TK.mix(color, other, f) : i % 2 ? other : color;
+        body = TK.mode2(s, 'done', 'key') === 'grad' ? TK.mix(color, other, f) : TK.isSecond(s, 'done', 'key', i) ? other : color;
       }
       ctx.strokeStyle = own ? TK.css(rainbowOwn ? TK.rainbow(f) : own, alpha) : TK.css([0, 0, 0], 0.6 * alpha);
       ctx.fillStyle = TK.css(TK.mix(body, flash, pop), alpha);
@@ -1032,7 +1032,7 @@
       const t = after - n * STAR_STEP;
       if (t <= 0 || t >= STAR_MS) return;
       const k = m.L.keys[stop.i], cx = k.vx + k.vw / 2, cy = k.y + k.h / 2, size = Math.min(k.vw, k.h) / 2, seed = (path.seed || 0) + n * 31;
-      const second = s.color2_done !== 'grad' && n % 2 ? TK.col(s.glow_color2, null) : null;
+      const second = TK.isSecond(s, 'done', 'key', n) ? TK.col(s.glow_color2, null) : null;
       const base = s.glow_color === 'rainbow' ? TK.rainbow(n / Math.max(1, path.stops.length - 1)) : second || TK.col(s.glow_color, m.th.accent);
       for (let i = 0; i < SPARKS; i++) {
         const q = (t - 90 - i * 22) / (900 - SPARKS * 22);

@@ -42,7 +42,8 @@
     const one = TK.col(first, TK.col(s.accent_color, [0, 128, 255]));
     const two = other === 'rainbow' ? TK.rainbow(f) : TK.col(other, null);
     if (!two) return one;
-    return s.color2_done === 'grad' ? TK.mix(one, two, f) : i % 2 ? two : one;
+    const part = text ? 'text' : 'key';
+    return TK.mode2(s, 'done', part) === 'grad' ? TK.mix(one, two, f) : TK.isSecond(s, 'done', part, i) ? two : one;
   }
 
   function wordBar(ctx, m, text, done, success) {
@@ -102,13 +103,13 @@
   }
   // Dve barvy uvnitr jedne klavesy (prechod shora dolu) jen u Neonu, Gumy a Tvaru bez volby "dalsi klavesa".
   function isGradient(m, effect) {
-    return (effect === 'neon' || effect === 'rubber' || effect === 'shape') && m.s.color2_tap !== 'next' && !!TK.col(m.s.neon_color2, null);
+    return (effect === 'neon' || effect === 'rubber' || effect === 'shape') && TK.mode2(m.s, 'tap', 'key') === 'grad' && !!TK.col(m.s.neon_color2, null);
   }
   function tapColor(m, i, effect) {
     const first = mainColor(m, effect === 'none' ? m.s.tap_key_color : m.s.neon_color, i);
     const second = secondColor(m, i);
     if (!second || effect === 'orbit' || isGradient(m, effect)) return first;
-    const useSecond = effect === 'glitch' ? rnd(i, 41) < 0.5 : i % 2 === 0;
+    const useSecond = effect === 'glitch' ? rnd(i, 41) < 0.5 : TK.mode2(m.s, 'tap', 'key') === 'rand' ? TK.isSecond(m.s, 'tap', 'key', i) : i % 2 === 0;
     return useSecond ? second : first;
   }
 
@@ -187,7 +188,9 @@
       }
       if (neon > 0) {
         if (isGradient(m, effect)) {
-          const g = ctx.createLinearGradient(k.x, k.y, k.x, k.y + k.h);
+          const dir = s.tap_key_grad_dir, flat = dir === 'left' || dir === 'right', back = dir === 'bottom' || dir === 'right';
+          const x0 = flat && back ? k.x + k.w : k.x, y0 = !flat && back ? k.y + k.h : k.y;
+          const g = ctx.createLinearGradient(x0, y0, flat ? 2 * k.x + k.w - x0 : k.x, flat ? k.y : 2 * k.y + k.h - y0);
           g.addColorStop(0, TK.css(color, neon));
           g.addColorStop(1, TK.css(TK.col(s.neon_color2, color), neon));
           ctx.fillStyle = g;

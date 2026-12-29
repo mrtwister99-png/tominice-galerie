@@ -57,6 +57,18 @@
   function hex(c) {
     return '#' + c.map(function (v) { return Math.round(v).toString(16).padStart(2, '0'); }).join('');
   }
+  // Druha barva casti klavesy (key, text, outline) ve stavu rest / tap / swipe / done: 'grad', 'next' nebo 'rand'.
+  // Prazdna volba casti = spolecna volba stavu (Settings.color2Mode).
+  function mode2(s, state, part) { return s['color2_' + state + '_' + part] || s['color2_' + state] || 'grad'; }
+  // Ma `i`-ta klavesa druhou barvu? Nahodna volba je dana poradim a casti, takze se mezi snimky nemeni.
+  function isSecond(s, state, part, i) {
+    const mode = mode2(s, state, part);
+    if (mode === 'next') return i % 2 === 1;
+    if (mode !== 'rand') return false;
+    let h = Math.imul((i + 1) ^ (state.charCodeAt(0) * 131 + part.charCodeAt(0) * 7919), 0x9E3779B1);
+    h = Math.imul(h ^ (h >>> 15), 0x85EBCA6B);
+    return ((h ^ (h >>> 13)) & 64) !== 0;
+  }
   function second(value) { return value === 'rainbow' ? rgb(RAINBOW_GREEN) : rgb(value); }
   function contrast(a, b) {
     function rel(c) {
@@ -106,7 +118,11 @@
   /* ----------------------------------------------------------------- pisma */
 
   const OXANIUM = { 200: 'ExtraLight', 300: 'Light', 400: 'Regular', 500: 'Medium', 600: 'SemiBold', 700: 'Bold', 800: 'ExtraBold' };
-  const SINGLE = { 'Chango.ttf': 'Chango', 'youregone.ttf': 'youregone', 'vectroid.ttf': 'vectroid', 'Gameplay.ttf': 'Gameplay', 'Black Ops One.ttf': 'BlackOpsOne', 'Bungee.ttf': 'Bungee' };
+  const SINGLE = { 'Chango.ttf': 'Chango', 'youregone.ttf': 'youregone', 'vectroid.ttf': 'vectroid', 'Gameplay.ttf': 'Gameplay', 'Black Ops One.ttf': 'BlackOpsOne', 'Bungee.ttf': 'Bungee',
+    'Pixel12x10.ttf': 'Pixel12x10', 'Pixel12x10 Mono.ttf': 'Pixel12x10Mono', 'Geet Block.ttf': 'GeetBlock' };
+  const CIKUTRA = { 200: 'UltraLight', 300: 'Light', 400: 'Regular', 500: 'Medium', 600: 'SemiBold', 700: 'Bold', 800: 'UltraBold', 900: 'Black' };
+  // Znaky, ktere v pismu chybi (hacky, carky), se v aplikaci kresli Oxaniem (KeyFonts.withFallback).
+  const FALLBACK = 'Oxanium-Regular';
   const fontCache = new Map();
 
   function fontFile(name, weight) {
@@ -114,19 +130,20 @@
       const w = Math.min(800, Math.max(200, Math.round(weight / 100) * 100));
       return 'Oxanium-' + OXANIUM[w];
     }
+    if (name === 'GLF Cikutra') return 'GLFCikutra-' + CIKUTRA[Math.min(900, Math.max(200, Math.round(weight / 100) * 100))];
     return SINGLE[name] || null;
   }
 
   function fontCss(s, weight, px) {
     const file = fontFile(s.key_font, weight);
     if (!file) return weight + ' ' + px + 'px ' + SYSTEM_FONT;
-    return px + 'px "TK-' + file + '", ' + SYSTEM_FONT;
+    return px + 'px "TK-' + file + '", "TK-' + FALLBACK + '", ' + SYSTEM_FONT;
   }
 
   function loadFont(file) {
     if (!file || !window.FontFace) return Promise.resolve();
     if (!fontCache.has(file)) {
-      const face = new FontFace('TK-' + file, 'url(/fonts/' + file + '.ttf)');
+      const face = new FontFace('TK-' + file, 'url(/fonts/' + file + (file.indexOf('GLFCikutra') === 0 ? '.otf)' : '.ttf)'));
       document.fonts.add(face);
       fontCache.set(file, face.load().catch(function () {}));
     }
@@ -234,7 +251,8 @@
   }
 
   TK.load = function (m) {
-    return Promise.all([loadFont(fontFile(m.s.key_font, m.s.label_weight)), loadFont(fontFile(m.s.key_font, m.s.digit_weight))]);
+    return Promise.all([loadFont(fontFile(m.s.key_font, m.s.label_weight)), loadFont(fontFile(m.s.key_font, m.s.digit_weight)),
+      loadFont(fontFile(m.s.key_font, 400) && FALLBACK)]);
   };
 
   /* ------------------------------------------------------------- kresleni */
@@ -440,7 +458,8 @@
     const plate = e.shape ? function (c, x, y, w, h, radius) { shapePath(c, x, y, w, h, radius, e.shape); } : roundRect;
     const special = !isChar && k.kind !== 'space';
     const digitOwn = k.digit && (s.digit_key_color || s.digit_key_color2);
-    const restNext = s.color2_rest === 'next';
+    const restKeyNext = mode2(s, 'rest', 'key') !== 'grad', restTextNext = mode2(s, 'rest', 'text') !== 'grad', restOutNext = mode2(s, 'rest', 'outline') !== 'grad';
+    function restSecond(part) { return mode2(s, 'rest', part) === 'rand' ? isSecond(s, 'rest', part, k.code || Math.round(k.vx)) : k.odd; }
     const filled = !!(s.custom_key || s.theme !== 'custom' || digitOwn ||
       (s.key_color2 && (isChar || k.kind === 'space')) || k.kind === 'enter');
     const lift = -(e.shift || 0) * k.h;
@@ -465,8 +484,8 @@
         if (digitOwn) second = s.digit_key_color2;
         else if (!special) second = s.key_color2;
       }
-      const alternate = restNext;
-      if (second && alternate && k.odd && second !== 'rainbow') base = col(second, base);
+      const alternate = restKeyNext;
+      if (second && alternate && restSecond('key') && second !== 'rainbow') base = col(second, base);
       if (s.key_shadow) {
         plate(ctx, cx - hw, cy - hh + 1.5, hw * 2, hh * 2, r);
         ctx.fillStyle = css(th.keyShadow);
@@ -483,19 +502,17 @@
     const trace = e.trace || 0;
     // Kolik je klavesa prave v animaci uspesneho slova.
     const success = Math.min(1, Math.max(e.done || 0, e.fill ? e.fill.p * e.fill.a : 0, e.pixels ? e.pixels.p * e.pixels.a : 0));
-    const doneGrad = s.color2_done === 'grad';
+    const doneGrad = mode2(s, 'done', 'key') === 'grad';
     const glow2 = s.glow_color === 'rainbow' || !s.glow_color2 ? null :
       s.glow_color2 === 'rainbow' ? rainbow(cx / (m.W || W)) : col(s.glow_color2, null);
     // Dve barvy stavu: bez prechodu se stridaji po klavesach (passAlt / succPick).
-    const swipeGrad = s.color2_swipe === 'grad';
-    const passOdd = !swipeGrad && (e.passSeq || 0) % 2 === 1;
-    const tapOdd = s.color2_tap === 'next' && (e.seq || 0) % 2 === 1;
+    const swipeGrad = mode2(s, 'swipe', 'key') === 'grad';
     function pick(first, other, odd) { return odd && other ? second(other) : first; }
     const drawing = s.trail_extra === 'draw' || s.trail_extra === 'smoke' || s.trail_extra === 'lines';
     if (trace > 0 && !drawing) {
       const own = col(s.trace_key_color, s.trace_key_color2 ? mix(th.key, th.accent, 0.55) : null);
       const other = own && swipeGrad ? s.trace_key_color2 : '';
-      const solid = own ? pick(own, s.trace_key_color2, passOdd) : th.accent;
+      const solid = own ? pick(own, s.trace_key_color2, isSecond(s, 'swipe', 'key', e.passSeq || 0)) : th.accent;
       plate(ctx, cx - hw, cy - hh, hw * 2, hh * 2, r);
       ctx.save();
       ctx.globalAlpha = (own ? 1 : 0.55) * trace;
@@ -540,38 +557,42 @@
       oc = col(s.outline_color, s.outline_color2 ? mix(th.bg, th.text, 0.2) : null);
       oc2 = s.outline_color2;
     }
-    if (restNext && k.odd && oc && oc2) oc = second(k.digit && s.digit_outline_color2 ? s.digit_outline_color2 : oc2) || oc;
-    if (restNext) oc2 = '';
+    if (restOutNext && oc && oc2 && restSecond('outline')) oc = second(k.digit && s.digit_outline_color2 ? s.digit_outline_color2 : oc2) || oc;
+    if (restOutNext) oc2 = '';
+    let outDir = s.outline_grad_dir;
     // Stavy obrysu v poradi aplikace: stopa, klepnuti, uspesne slovo.
     const soft = mix(th.bg, th.text, 0.2);
-    function state(first, other, amount, grads, odd) {
+    function state(first, other, amount, name, i, dir) {
+      const grads = mode2(s, name, 'outline') === 'grad', odd = isSecond(s, name, 'outline', i);
       const one = col(first, other ? soft : null);
       if (special || amount <= 0 || !one) return;
       const color = pick(one, grads ? '' : other, odd);
       oc = oc ? mix(oc, color, amount) : color;
       oc2 = grads && amount > 0.5 ? other : '';
+      if (oc2) outDir = dir;
     }
-    state(s.trace_outline_color, s.trace_outline_color2, trace, swipeGrad, passOdd);
-    state(s.outline_tap_color, s.outline_tap_color2, e.tap > 0.4 ? 1 : 0, s.color2_tap !== 'next', tapOdd);
-    state(s.outline_passed_color, s.outline_passed_color2, success, doneGrad, !!e.odd);
+    state(s.trace_outline_color, s.trace_outline_color2, trace, 'swipe', e.passSeq || 0, s.trace_outline_grad_dir);
+    state(s.outline_tap_color, s.outline_tap_color2, e.tap > 0.4 ? 1 : 0, 'tap', e.seq || 0, s.tap_outline_grad_dir);
+    state(s.outline_passed_color, s.outline_passed_color2, success, 'done', e.odd || 0, s.done_outline_grad_dir);
     if (oc) {
       const w = Math.min(6, Math.max(1, Number(s.outline_width_dp) || 2));
       plate(ctx, cx - hw + w / 2, cy - hh + w / 2, hw * 2 - w, hh * 2 - w, r - w / 2);
-      ctx.strokeStyle = oc2 ? grad(ctx, cx, cy, hw, hh, s.outline_grad_dir, oc, oc2) : css(oc);
+      ctx.strokeStyle = oc2 ? grad(ctx, cx, cy, hw, hh, outDir, oc, oc2) : css(oc);
       ctx.lineWidth = w;
       ctx.stroke();
     }
 
     let fg = k.digit && s.digit_text_color ? col(s.digit_text_color, th.text) : th.text;
     if (k.kind === 'enter') fg = th.onAccent;
-    if (restNext && k.odd && isChar) {
+    if (restTextNext && isChar && restSecond('text')) {
       const other = k.digit ? s.digit_text_color2 : s.text_color2;
       if (other && other !== 'rainbow') fg = col(other, fg);
     }
     // Druha barva znaku jako prechod (zaklad, stopa, klepnuti, uspesne slovo).
     let textGrad = '', textDir = k.digit ? s.digit_text_grad_dir : s.text_grad_dir;
-    if (!restNext) textGrad = k.digit ? s.digit_text_color2 : s.text_color2;
-    function textState(first, other, amount, grads, odd, dir) {
+    if (!restTextNext) textGrad = k.digit ? s.digit_text_color2 : s.text_color2;
+    function textState(first, other, amount, name, i, dir) {
+      const grads = mode2(s, name, 'text') === 'grad', odd = isSecond(s, name, 'text', i);
       const one = col(first, other ? th.text : null);
       if (amount <= 0 || !one) return;
       fg = mix(fg, pick(one, grads ? '' : other, odd), Math.min(1, amount));
@@ -580,18 +601,18 @@
     if (trace > 0) {
       if (!drawing) fg = mix(fg, th.onAccent, 0.55 * trace);
       if (trace > 0.5) textGrad = '';
-      textState(s.trace_text_color, s.trace_text_color2, trace, swipeGrad, passOdd, s.trace_text_grad_dir);
+      textState(s.trace_text_color, s.trace_text_color2, trace, 'swipe', e.passSeq || 0, s.trace_text_grad_dir);
     }
     if (success > 0) {
       fg = mix(fg, lum(doneColor) > 0.6 ? INK : WHITE, success);
       if (success > 0.3) textGrad = '';
-      textState(s.passed_text_color, s.passed_text_color2, success, doneGrad, !!e.odd, s.done_text_grad_dir);
+      textState(s.passed_text_color, s.passed_text_color2, success, 'done', e.odd || 0, s.done_text_grad_dir);
     }
     if (e.textColor) { fg = e.textColor; textGrad = ''; }
     if (e.tap > 0.4) {
       fg = col(s.tap_text_color, e.tapFill ? (lum(e.tapColor) > 0.55 ? INK : WHITE) : fg);
       if (s.tap_text_color) textGrad = '';
-      textState(s.tap_text_color, s.tap_text_color2, 1, s.color2_tap !== 'next', tapOdd, s.tap_text_grad_dir);
+      textState(s.tap_text_color, s.tap_text_color2, 1, 'tap', e.seq || 0, s.tap_text_grad_dir);
     }
 
     if (e.over) e.over(ctx, area);
@@ -743,6 +764,8 @@
   TK.rainbow = rainbow;
   TK.local = local;
   TK.fontCss = fontCss;
+  TK.mode2 = mode2;
+  TK.isSecond = isSecond;
   TK.WIDTH = W;
 
   /** Nastavi platno podle jeho sirky na strance; vraci kontext v dp, nebo null kdyz neni videt. */
