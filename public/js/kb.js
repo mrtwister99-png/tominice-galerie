@@ -559,27 +559,33 @@
     }
     if (restOutNext && oc && oc2 && restSecond('outline')) oc = second(k.digit && s.digit_outline_color2 ? s.digit_outline_color2 : oc2) || oc;
     if (restOutNext) oc2 = '';
-    let outDir = s.outline_grad_dir;
-    // Stavy obrysu v poradi aplikace: stopa, klepnuti, uspesne slovo.
+    // Stavy obrysu v poradi aplikace: stopa, klepnuti, uspesne slovo. Kresli se pres zaklad podle sily, aby se jeho
+    // prechod pri doznivani vracel plynule, ne skokem.
+    const outs = [];
     const soft = mix(th.bg, th.text, 0.2);
     function state(first, other, amount, name, i, dir) {
       const grads = mode2(s, name, 'outline') === 'grad', odd = isSecond(s, name, 'outline', i);
       const one = col(first, other ? soft : null);
       if (special || amount <= 0 || !one) return;
-      const color = pick(one, grads ? '' : other, odd);
-      oc = oc ? mix(oc, color, amount) : color;
-      oc2 = grads && amount > 0.5 ? other : '';
-      if (oc2) outDir = dir;
+      outs.push({ c: pick(one, grads ? '' : other, odd), other: grads ? other : '', dir: dir, a: Math.min(1, amount) });
     }
     state(s.trace_outline_color, s.trace_outline_color2, trace, 'swipe', e.passSeq || 0, s.trace_outline_grad_dir);
     state(s.outline_tap_color, s.outline_tap_color2, e.tap || 0, 'tap', e.seq || 0, s.tap_outline_grad_dir);
     state(s.outline_passed_color, s.outline_passed_color2, success, 'done', e.odd || 0, s.done_outline_grad_dir);
-    if (oc) {
+    if (oc || outs.length) {
       const w = Math.min(6, Math.max(1, Number(s.outline_width_dp) || 2));
       plate(ctx, cx - hw + w / 2, cy - hh + w / 2, hw * 2 - w, hh * 2 - w, r - w / 2);
-      ctx.strokeStyle = oc2 ? grad(ctx, cx, cy, hw, hh, outDir, oc, oc2) : css(oc);
       ctx.lineWidth = w;
-      ctx.stroke();
+      const rest = oc ? [{ c: oc, other: oc2, dir: s.outline_grad_dir, a: 1 }] : [];
+      rest.concat(outs).forEach(function (one) {
+        ctx.save();
+        ctx.globalAlpha *= one.a;
+        ctx.strokeStyle = one.other ? grad(ctx, cx, cy, hw, hh, one.dir, one.c, one.other) : css(one.c);
+        ctx.stroke();
+        ctx.restore();
+      });
+      // Obrys znaku bez vlastni barvy bere tuhle.
+      oc = outs.reduce(function (sum, one) { return mix(sum, one.c, one.a); }, oc || th.accent);
     }
 
     let fg = k.digit && s.digit_text_color ? col(s.digit_text_color, th.text) : th.text;
@@ -591,24 +597,28 @@
     // Druha barva znaku jako prechod (zaklad, stopa, klepnuti, uspesne slovo).
     let textGrad = '', textDir = k.digit ? s.digit_text_grad_dir : s.text_grad_dir;
     if (!restTextNext) textGrad = k.digit ? s.digit_text_color2 : s.text_color2;
+    // Barvy stavu jdou pres zaklad podle sily; `fg` je jejich jednobarevny soucet.
+    const texts = [{ c: fg, other: '', dir: 'top', a: 1 }];
+    function tint(color, amount, other, dir) {
+      if (!color || amount <= 0) return;
+      amount = Math.min(1, amount);
+      fg = mix(fg, color, amount);
+      texts.push({ c: color, other: other || '', dir: dir, a: amount });
+    }
     function textState(first, other, amount, name, i, dir) {
       const grads = mode2(s, name, 'text') === 'grad', odd = isSecond(s, name, 'text', i);
       const one = col(first, other ? th.text : null);
-      if (amount <= 0 || !one) return;
-      fg = mix(fg, pick(one, grads ? '' : other, odd), Math.min(1, amount));
-      if (amount > 0.3) { textGrad = grads ? other : ''; textDir = dir; }
+      if (one) tint(pick(one, grads ? '' : other, odd), amount, grads ? other : '', dir);
     }
     if (trace > 0) {
-      if (!drawing) fg = mix(fg, th.onAccent, 0.55 * trace);
-      if (trace > 0.5) textGrad = '';
+      if (!drawing) tint(th.onAccent, 0.55 * trace);
       textState(s.trace_text_color, s.trace_text_color2, trace, 'swipe', e.passSeq || 0, s.trace_text_grad_dir);
     }
     if (success > 0) {
-      fg = mix(fg, lum(doneColor) > 0.6 ? INK : WHITE, success);
-      if (success > 0.3) textGrad = '';
+      tint(lum(doneColor) > 0.6 ? INK : WHITE, success);
       textState(s.passed_text_color, s.passed_text_color2, success, 'done', e.odd || 0, s.done_text_grad_dir);
     }
-    if (e.textColor) { fg = e.textColor; textGrad = ''; }
+    if (e.textColor) tint(e.textColor, e.textA === undefined ? 1 : e.textA);
     if (e.tap > 0) textState(s.tap_text_color, s.tap_text_color2, e.tap, 'tap', e.seq || 0, s.tap_text_grad_dir);
 
     if (e.over) e.over(ctx, area);
@@ -639,7 +649,6 @@
         const at = lockOf(s.label_locks, k.code, s.key_label_x, s.key_label_y);
         const tx = cx + (at[0] - 0.5) * 2 * Math.max(0, hw - size * 0.3 - 2);
         const ty = cy + (at[1] - 0.5) * 2 * Math.max(0, hh - size * 0.36 - 2);
-        ctx.fillStyle = textGrad ? grad(ctx, tx, ty, size * 0.45, size * 0.4, textDir, fg, textGrad) : css(fg);
         ctx.save();
         if (e.labelAlpha !== undefined) ctx.globalAlpha *= e.labelAlpha;
         if (e.labelScale !== undefined) { ctx.translate(tx, ty); ctx.scale(e.labelScale, e.labelScale); ctx.translate(-tx, -ty); }
@@ -660,7 +669,16 @@
           ctx.lineJoin = 'round';
           ctx.strokeText(k.c, tx, y);
         }
-        ctx.fillText(k.c, tx, y);
+        texts[0].other = textGrad;
+        texts[0].dir = textDir;
+        const layers = texts.some(function (one) { return one.other; }) ? texts : [{ c: fg, other: '', a: 1 }];
+        layers.forEach(function (one) {
+          ctx.save();
+          ctx.globalAlpha *= one.a;
+          ctx.fillStyle = one.other ? grad(ctx, tx, ty, size * 0.45, size * 0.4, one.dir, one.c, one.other) : css(one.c);
+          ctx.fillText(k.c, tx, y);
+          ctx.restore();
+        });
         ctx.restore();
       } else if (k.kind === 'space') {
         ctx.font = Math.min(L.rowH * 0.24, 13) + 'px ' + SYSTEM_FONT;

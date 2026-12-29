@@ -13,8 +13,8 @@
   const SIDE = 140;            // strana ctverecku v dp
   const BAR = 26;
   const KEY_W = 42, KEY_H = 36;
-  const TAP_STEP = 430, TAP_REST = 2400;
-  const START = 400, SWIPE = 2100, END = START + SWIPE, SWIPE_CYCLE = 6400;
+  const TAP_STEP = 430, TAP_REST = 3600;
+  const START = 400, SWIPE = 2100, END = START + SWIPE, SWIPE_CYCLE = 8200;
 
   function clamp(t) { return Math.min(1, Math.max(0, t)); }
   function ease(t) { return 0.5 - Math.cos(Math.PI * clamp(t)) / 2; }
@@ -120,7 +120,7 @@
 
   // Sila barev znaku a obrysu po klepnuti (tapEnvelope): drzi 55 % delky efektu a mizi spolecne s nim.
   function timeline(t, total) { return 1 - smooth((t / total - 0.55) / 0.45); }
-  const TAP_LENGTH = { glitch: 355, ghost: 1040, pop: 830, cut: 920, plasma: 950 };
+  const TAP_LENGTH = { glitch: 355 * 1.8, ghost: 1870, pop: 830 * 1.8, cut: 920 * 1.8, plasma: 1700 };
 
   // Zmeny samotne klavesy (vypln, znak, meritko) podle efektu; `age` = cas od klepnuti.
   // `seq` = seminko nahody a stridani barev (vychozi cislo klavesy), `hold` = jak dlouho drzel prst (Infinity = porad).
@@ -136,26 +136,26 @@
     const by = s.tap_time_percent / 100, clock = age / by;
     const colored = !!(s.tap_text_color || s.outline_tap_color || s.tap_text_color2 || s.outline_tap_color2 ||
       s.tap_char_outline_color || s.tap_digit_char_outline_color || s.tap_hint_color);
-    if (colored) e.tap = effect === 'orbit' ? 1 - smooth((clock - 1550) / 300) : TAP_LENGTH[effect] ? timeline(clock, TAP_LENGTH[effect]) : clamp(1 - (clock - 2500) / 400);
+    if (colored) e.tap = effect === 'orbit' ? 1 - smooth((clock - 2825) / 325) : TAP_LENGTH[effect] ? timeline(clock, TAP_LENGTH[effect]) : clamp(1 - (clock - 2500) / 400);
 
     let neon = 0, color = null, paint = null;
     if (effect === 'neon' || effect === 'rubber' || effect === 'shape' || (effect === 'none' && s.tap_key_color)) {
-      neon = clamp(1 - clock / 1000);
+      neon = clamp(1 - clock / 1800);
       if (colored) e.tap = neon;
       color = tapColor(m, n, effect);
-      if (neon > 0) e.textColor = TK.mix(m.th.text, textOn(color), neon);
+      if (neon > 0) { e.textColor = textOn(color); e.textA = neon; }
       if (effect === 'rubber') {
         // Guma: zmacknuti pod prstem a po pusteni tlumeny kmit (KeyboardSprings.kt).
         const t = age - Math.max(70, hold === undefined ? 130 : hold);
         const q = 1 - Math.min(1, age / 70);
-        const v = t < 0 ? 1 - q * q : t < 750 ? Math.exp(-t / 150) * Math.cos(2 * Math.PI * t / 230) * (1 - t / 750) : 0;
+        const v = t < 0 ? 1 - q * q : t < 1300 ? Math.exp(-t / 260) * Math.cos(2 * Math.PI * t / 380) * (1 - t / 1300) : 0;
         e.scale = 1;
         e.sx = 1 + 0.13 * v;
         e.sy = 1 - 0.3 * v;
       } else if (effect === 'shape') {
         // Tvary: promena, vydrz a navrat (TapShape.kt); sousedni klepnuti maji vzdy jiny tvar.
-        const t = age - Math.max(420, hold === undefined ? 260 : hold);
-        const v = t < 0 ? overshoot(age / 190) : 1 - smooth(t / 380);
+        const t = age - Math.max(760, hold === undefined ? 260 : hold);
+        const v = t < 0 ? overshoot(age / 260) : 1 - smooth(t / 700);
         if (v !== 0) e.shape = { kind: (n % 8 + 8) * 3 % 8, a: v, wide: k0.kind === 'space' };
       }
     } else if (effect === 'paint') {
@@ -165,9 +165,11 @@
       const count = s.paint_more ? 6 : 3, seed = rnd(n, 1);
       if (a > 0) {
         paint = { p: clamp(age / 420), a: a, seed: seed, c1: paintColor(m, n % count, seed), c2: paintColor(m, (n + 1) % count, seed) };
-        e.textColor = TK.mix(m.th.text, textOn(paint.c1), a);
+        e.textColor = textOn(paint.c1);
+        e.textA = a;
       }
     } else if (effect === 'pop') {
+      age /= 1.8;
       if (age < 170) {
         e.labelScale = 1 + 0.45 * age / 170;
         e.labelAlpha = 1 - age / 170;
@@ -178,7 +180,8 @@
         e.labelScale = overshoot(q);
         e.labelAlpha = Math.min(1, q * 2);
       }
-    } else if (effect === 'cut' && age < 920) {
+    } else if (effect === 'cut' && age < 920 * 1.8) {
+      age /= 1.8;
       const born = age < 560 ? 0 : overshoot((age - 560) / 360);
       e.scale *= born;
       e.labelScale = born;
@@ -216,9 +219,8 @@
     };
 
     // Obvod a Plazma: pres obrys, pod znakem.
-    if (effect === 'orbit' && clock < 1850) {
-      const run = clamp(clock / 1000), back = smooth((clock - 1250) / 600);
-      const prog = (1 - (1 - run) * (1 - run)) * (1 - back);
+    if (effect === 'orbit' && clock < 3150) {
+      const prog = smooth((clock - 325) / 1250) * (1 - smooth((clock - 1825) / 1000));
       e.over = function (ctx, k) {
         if (prog <= 0.005) return;
         const d = ctx.getTransform().a, c1 = tapColor(m, n, effect);
@@ -228,7 +230,7 @@
           c1: unit(c1), c2: unit(secondColor(m, n) || TK.mix(c1, WHITE, 0.5))
         });
       };
-    } else if (effect === 'plasma' && clock < 950) {
+    } else if (effect === 'plasma' && clock < 1700) {
       e.over = function (ctx, k) {
         const d = ctx.getTransform().a, c1 = tapColor(m, n, effect);
         let c2 = secondColor(m, n);
@@ -238,7 +240,7 @@
         box(ctx, k.x, k.y, k.w, k.h, k.r);
         ctx.clip();
         TK.shader(ctx, 'plasma', k.x, k.y, k.w, k.h, 0, 0, {
-          size: [k.w * d, k.h * d], t: clock / 950, seed: [0.15 + rnd(n, 1) * 0.7, 0.15 + rnd(n, 2) * 0.7],
+          size: [k.w * d, k.h * d], t: clock / 1700, seed: [0.15 + rnd(n, 1) * 0.7, 0.15 + rnd(n, 2) * 0.7],
           c1: unit(c1), c2: unit(c2)
         });
         ctx.restore();
@@ -323,6 +325,8 @@
   // Co se kresli pres klavesy: Glitch, Duch, Vybuch a pulky Rezu.
   function tapOver(ctx, base, k, i, age, effect, e, seq) {
     const n = seq === undefined ? i : seq;
+    // Glitch, Vybuch a Rez bezi zpomalene stejne jako v aplikaci (slowed).
+    if (effect === 'glitch' || effect === 'pop' || effect === 'cut') age /= 1.8;
     const m = TK.local(base, k.x + k.w / 2);
     const s = m.s;
     const hw = k.w / 2 - m.L.padX, hh = k.h / 2 - m.L.padY;
@@ -350,8 +354,8 @@
       }
     } else if (effect === 'ghost') {
       // Dva pulzy po sobe, kazdy nahodne v jedne z obou barev.
-      const clock = age / (s.tap_time_percent / 100), second = clock >= 540;
-      const q = (second ? clock - 540 : clock) / 500;
+      const clock = age / (s.tap_time_percent / 100), second = clock >= 970;
+      const q = (second ? clock - 970 : clock) / 900;
       if (q < 1 && age >= 0) {
         const main = mainColor(m, s.neon_color, n), other = secondColor(m, n) || main;
         const colored = rnd(n, second ? 53 : 47) < 0.5;
@@ -421,7 +425,7 @@
       if (after >= 0) text = WORD.toLowerCase();
       else if (t > START) text = WORD.slice(0, path.stops.filter(function (p) { return p.d <= head + 0.5; }).length);
       // U stylu Text leti slovo pres radek; dokud tam je, maly napis se neukazuje.
-      if (m.s.glow_style === 'ghost' && m.s.swipe_glow !== false && after >= 0 && after < 450 + 1080 * m.s.done_time_percent / 100) text = '';
+      if (m.s.glow_style === 'ghost' && m.s.swipe_glow !== false && after >= 0 && after < 600 + 1880 * m.s.done_time_percent / 100) text = '';
       wordBar(ctx, m, text, after >= 0, after >= 0);
     });
   }

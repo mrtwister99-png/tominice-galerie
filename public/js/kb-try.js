@@ -79,7 +79,7 @@
     function life(tap) {
       const held = tap.hold === Infinity ? 0 : tap.hold;
       if (!hasEffect(tap.index)) return Math.max(HOLD_MS, held);
-      return Math.max((TK.tap.effect(m.s) === 'paint' ? 9200 : 2950) * Math.max(1, m.s.tap_time_percent / 100), held + 140);
+      return Math.max((TK.tap.effect(m.s) === 'paint' ? 9200 : 3300) * Math.max(1, m.s.tap_time_percent / 100), held + 140);
     }
 
     function look(tap, now) {

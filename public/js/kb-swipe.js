@@ -14,14 +14,14 @@
   const SUGGEST = ['klávesnici', 'klávesnice', 'klávesnicí'];
   const START = 700;           // klid pred tahem
   const SWIPE = 1900;          // doba tahu
-  const CYCLE = 7500;          // po efektech (nejdelsi konci asi v 6350 ms) kratka pauza a znovu
+  const CYCLE = 9300;          // po efektech (nejdelsi konci asi v 7950 ms) kratka pauza a znovu
   const SAMPLE_MS = 8;         // telefon posila polohu prstu asi 120x za sekundu
   const TAIL_DELAY = 850, LINE_LENGTH = 293, FIRE_LENGTH = 220, TRAIL_POINTS = 320, FIRE_POINTS = 140;
-  const FIRE_OUT = 1150, FIRE_FLICKER = 70, PASSED_FADE = 750, DRAWN_HOLD = 2500, DRAWN_RIDE = 800;
-  const FLY_MS = 450, FLY_HOLD = 780, FLY_FADE = 300;
+  const FIRE_OUT = 1150, FIRE_FLICKER = 70, PASSED_FADE = 1200, DRAWN_HOLD = 2500, DRAWN_RIDE = 800;
+  const FLY_MS = 600, FLY_POP = 180, FLY_HOLD = 1280, FLY_FADE = 600;
   const CHASE_MS = 260, CHASE_MIN = 60, CHASE_KEEP = 480;                        // navazani ocasu (TailChase)
   const LINE_GROW = 150, LINE_HOLD = 420, LINE_OUT = 260;                        // Random linka (LineTime)
-  const STAR_STEP = 95, STAR_IN = 260, STAR_HOLD = 620, STAR_OUT = 340, SPARKS = 8;   // All Stars (StarWord)
+  const STAR_STEP = 120, STAR_IN = 340, STAR_HOLD = 1000, STAR_OUT = 650, SPARKS = 8;   // All Stars (StarWord)
   let seeds = 0;
   const FIRE_HOT = [255, 224, 112], FIRE_MID = [255, 122, 0], FIRE_COLD = [179, 32, 10];
 
@@ -30,7 +30,7 @@
   function doneTime(s) { return s.done_time_percent / 100; }
   // O kolik se kvuli delsi dobe barev protahne cela ukazka.
   function longer(s) {
-    return Math.max(0, (s.trail_extra === 'draw' ? DRAWN_HOLD : 1800) * (traceTime(s) - 1), 1100 * (doneTime(s) - 1));
+    return Math.max(0, (s.trail_extra === 'draw' ? DRAWN_HOLD : 1800) * (traceTime(s) - 1), 1900 * (doneTime(s) - 1));
   }
   function starMs(by) { return STAR_IN + (STAR_HOLD + STAR_OUT) * by; }
 
@@ -220,16 +220,19 @@
     };
     path.settle = function () {
       const s = m.s, n = path.stops.length;
-      let ms = 1900;   // ocas (i nejdelsi), jiskry a vlnky
+      let ms = 1950;   // ocas (i nejdelsi), jiskry a vlnky
       if (s.trail_extra === 'draw') ms = DRAWN_HOLD + DRAWN_RIDE + 100;
       else if (s.trail_extra === 'domino') ms = Math.max(ms, data.passed.size * 80 + 700);
       if (s.swipe_glow !== false && n) {
-        if (s.glow_style === 'neon') ms = Math.max(ms, (n - 1) * 280 + 1000);
-        else if (s.glow_style === 'flip') ms = Math.max(ms, n * 110 + 900);
-        else if (s.glow_style === 'turn') ms = Math.max(ms, n * 130 + 1640);
+        if (s.glow_style === 'neon') ms = Math.max(ms, (n - 1) * 320 + 2500);
+        else if (s.glow_style === 'paint') ms = Math.max(ms, 2300);
+        else if (s.glow_style === 'pixel') ms = Math.max(ms, 2900);
+        else if (s.glow_style === 'ghost') ms = Math.max(ms, FLY_MS + FLY_HOLD + FLY_FADE);
+        else if (s.glow_style === 'flip') ms = Math.max(ms, n * 110 + 2150);
+        else if (s.glow_style === 'turn') ms = Math.max(ms, n * 130 + 2650);
         else if (s.glow_style === 'stars') ms = Math.max(ms, (n - 1) * STAR_STEP + starMs(1));
       }
-      return Math.min(7000, ms) + longer(s);
+      return Math.min(9000, ms) + longer(s);
     };
     return path;
   }
@@ -329,13 +332,13 @@
     });
     // Casovani jako v aplikaci: Postupne (BLINK_*), Vyplneni (FILL_*), Pixelious, Otoceni a Text.
     if (s.glow_style === 'neon') {
-      const hold = (stops.length - 1) * 280 + 520 + 400 * by;
-      const fade = after > hold ? 1 - (after - hold) / (300 * by) : 1;
+      const hold = (stops.length - 1) * 320 + 650 + 900 * by;
+      const fade = after > hold ? 1 - (after - hold) / (900 * by) : 1;
       const seen = new Set();
       stops.forEach(function (stop, n) {
         if (seen.has(stop.i)) return;
         seen.add(stop.i);
-        const x = clamp((after - n * 280) / 520);
+        const x = clamp((after - n * 320) / 650);
         if (x > 0 && fade > 0) {
           at(stop.i).done = (1 - (1 - x) * (1 - x)) * fade;
           at(stop.i).doneFill = 1;
@@ -343,7 +346,7 @@
       });
     } else if (s.glow_style === 'paint' || s.glow_style === 'pixel') {
       const pixel = s.glow_style === 'pixel';
-      const fillIn = pixel ? 950 : 450, fillHold = (pixel ? 250 : 150) * by, fillOut = 700 * by;
+      const fillIn = pixel ? 1200 : 950, fillHold = (pixel ? 550 : 450) * by, fillOut = 1100 * by;
       const f = clamp(after / fillIn);
       const p = 1 - (1 - f) * (1 - f);
       const a = after < fillIn + fillHold ? 1 : 1 - (after - fillIn - fillHold) / fillOut;
@@ -361,19 +364,21 @@
         if (s.glow_style === 'turn') {
           // 3D obrat: dve cele otacky kolem svisle osy (LetterTurn v KeyboardSprings.kt).
           const age = after - n * 130;
-          if (age < 0 || age >= 1300 + 340 * by) return;
-          const q = clamp(age / 1300);
+          if (age < 0 || age >= 1900 + 750 * by) return;
+          const q = clamp(age / 1900);
           at(stop.i).turn = 4 * Math.PI * q * q * (3 - 2 * q);
-          at(stop.i).textColor = TK.mix(m.th.text, glow, age <= 1300 ? 1 : 1 - (age - 1300) / (340 * by));
+          at(stop.i).textColor = glow;
+          at(stop.i).textA = age <= 1900 ? 1 : 1 - (age - 1900) / (750 * by);
           return;
         }
         const target = (rand(stop.i, n, 1) < 0.5 ? 1 : -1) * (90 + rand(stop.i, n, 2) * 90);
-        const up = Math.abs(target) / 10 * 30, dt = after - n * 110, stay = up + 250 * by, back = up * by;
+        const up = Math.abs(target) / 10 * 45, dt = after - n * 110, stay = up + 500 * by, back = up * by;
         if (dt < 0 || dt >= stay + back) return;
         const deg = dt < up ? target * dt / up : dt < stay ? target : target * (1 - (dt - stay) / back);
         const strength = dt < stay ? 1 : clamp(1 - (dt - stay) / back);
         at(stop.i).rot = deg * Math.PI / 180;
-        at(stop.i).textColor = TK.mix(m.th.text, glow, strength);
+        at(stop.i).textColor = glow;
+        at(stop.i).textA = strength;
       });
     } else if (s.glow_style === 'stars') {
       const seen = new Set();
@@ -1007,7 +1012,7 @@
     let pop = 0;
     if (after > FLY_MS) {
       const pt = after - FLY_MS;
-      pop = pt < 130 ? pt / 130 : Math.pow(1 - clamp((pt - 130) / 650), 2);
+      pop = pt < FLY_POP ? pt / FLY_POP : Math.pow(1 - clamp((pt - FLY_POP) / (FLY_HOLD - FLY_POP)), 2);
     }
     const scale = 1 + (popScale - 1) * pop;
     const size = (startSize + (endSize - startSize) * e) * scale;
@@ -1056,7 +1061,7 @@
       const second = TK.isSecond(s, 'done', 'key', n) ? TK.col(s.glow_color2, null) : null;
       const base = s.glow_color === 'rainbow' ? TK.rainbow(n / Math.max(1, path.stops.length - 1)) : second || TK.col(s.glow_color, m.th.accent);
       for (let i = 0; i < SPARKS; i++) {
-        const q = (t - 90 - i * 22) / (900 - SPARKS * 22);
+        const q = (t - 90 - i * 22) / (1400 - SPARKS * 22);
         if (q <= 0 || q >= 1) continue;
         const turn = i % 2 ? -1 : 1, angle = 2 * Math.PI * (i + rand(seed, i, 41)) / SPARKS + turn * 1.1 * q;
         const far = size * (0.9 + (0.8 + 0.7 * rand(seed, i, 42)) * (1 - (1 - q) * (1 - q)));
@@ -1130,8 +1135,8 @@
     const out = Object.assign({}, old, e);
     if ((old.done || 0) > (e.done || 0)) { out.done = old.done; out.doneFill = old.doneFill; out.doneColor = old.doneColor; out.odd = old.odd; }
     if (old.star && old.star > (e.star || 0)) { out.star = old.star; out.shape = old.shape; out.sx = old.sx; out.sy = old.sy; }
-    if (old.turn !== undefined) { out.turn = old.turn; out.textColor = old.textColor; }
-    if (old.rot !== undefined) { out.rot = old.rot; out.textColor = old.textColor; }
+    if (old.turn !== undefined) { out.turn = old.turn; out.textColor = old.textColor; out.textA = old.textA; }
+    if (old.rot !== undefined) { out.rot = old.rot; out.textColor = old.textColor; out.textA = old.textA; }
     if (old.fill && (!e.fill || old.fill.p * old.fill.a > e.fill.p * e.fill.a)) out.fill = old.fill;
     if (old.pixels && (!e.pixels || old.pixels.p * old.pixels.a > e.pixels.p * e.pixels.a)) out.pixels = old.pixels;
     if (old.shift !== undefined || e.shift !== undefined) out.shift = Math.abs(old.shift || 0) > Math.abs(e.shift || 0) ? old.shift : e.shift;
@@ -1172,7 +1177,7 @@
   // Zacal dalsi tah: stojici cara se hned rozjede pryc. Vraci lineSkip pro tah s casem `t`.
   function leaveLine(t, swipe, s) { return Math.max(0, swipe + DRAWN_HOLD * traceTime(s) - t); }
   // Doletelo dalsi slovo: predchozi doleti, problikne a zacne mizet. Vraci wordSkip.
-  function leaveWord(after, s) { return Math.max(0, FLY_MS + FLY_HOLD * doneTime(s) - Math.max(after, FLY_MS + 130)); }
+  function leaveWord(after, s) { return Math.max(0, FLY_MS + FLY_HOLD * doneTime(s) - Math.max(after, FLY_MS + FLY_POP)); }
 
   TK.anim = { buildPath: buildPath, pointAt: pointAt, scene: scene, livePath: livePath, isLetter: isLetter, joinTail: joinTail, leaveLine: leaveLine, leaveWord: leaveWord, longer: longer };
 
