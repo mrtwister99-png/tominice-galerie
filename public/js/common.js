@@ -1020,6 +1020,73 @@
     setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
   }
 
+  /* ------------------------------------------------- nahlasit a smazat */
+
+  TG.REPORT_REASONS = {
+    font: 'Písmo bez licence', image: 'Obrázek nebo jiná cizí práva', content: 'Nevhodný obsah',
+    spam: 'Reklama nebo podvodný odkaz', other: 'Něco jiného'
+  };
+
+  // Okno s duvodem; stavi se az pri prvnim nahlaseni.
+  TG.report = function (item) {
+    let dialog = document.getElementById('report-dialog');
+    if (!dialog) {
+      dialog = document.createElement('dialog');
+      dialog.id = 'report-dialog';
+      dialog.className = 'modal';
+      dialog.setAttribute('aria-labelledby', 'report-title');
+      dialog.innerHTML = '<div class="modal-card"><button type="button" class="modal-close" data-close aria-label="Zavřít">×</button>' +
+        '<h2 id="report-title">Nahlásit klávesnici</h2><p class="form-note" id="report-name"></p>' +
+        '<form class="form" novalidate><div class="field"><label for="report-reason">Důvod</label><select id="report-reason">' +
+        Object.keys(TG.REPORT_REASONS).map(function (key) { return '<option value="' + key + '">' + esc(TG.REPORT_REASONS[key]) + '</option>'; }).join('') +
+        '</select></div><div class="field"><label for="report-note">Co je špatně</label>' +
+        '<textarea id="report-note" class="short" maxlength="500"></textarea>' +
+        '<p class="hint">Nahlášení je bez jména. Když chceš odpověď nebo hájíš svoje práva, napiš e-mail podle <a href="/pravidla#nahlaseni" target="_blank" rel="noopener">pravidel</a>.</p></div>' +
+        '<p class="form-error" role="alert"></p><button type="submit" class="btn btn-primary btn-block">Nahlásit</button></form></div>';
+      document.body.appendChild(dialog);
+      dialog.addEventListener('click', function (event) { if (event.target === dialog) dialog.close(); });
+      dialog.querySelector('form').addEventListener('submit', async function (event) {
+        event.preventDefault();
+        const error = dialog.querySelector('.form-error');
+        const btn = dialog.querySelector('button[type="submit"]');
+        error.textContent = '';
+        btn.disabled = true;
+        try {
+          await TG.api('/api/keyboards/' + dialog._item.id + '/report', { method: 'POST',
+            body: { reason: dialog.querySelector('select').value, note: dialog.querySelector('textarea').value.trim() } });
+          dialog.close();
+          TG.toast('Díky, nahlášení se podíváme.', 'success');
+        } catch (err) {
+          error.textContent = err.message;
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    }
+    dialog._item = item;
+    dialog.querySelector('form').reset();
+    dialog.querySelector('.form-error').textContent = '';
+    dialog.querySelector('#report-name').textContent = '„' + item.title + '“ od @' + item.nickname;
+    dialog.showModal();
+  };
+
+  /** Smaze klavesnici po potvrzeni; true = smazana. */
+  TG.removeKeyboard = async function (item, btn) {
+    const me = TG.current();
+    const own = me && me.id === item.user_id;
+    if (!confirm('Smazat klávesnici „' + item.title + '“' + (own ? '' : ' od @' + item.nickname) + '? Nejde to vrátit, hvězdičky zmizí taky.')) return false;
+    btn.disabled = true;
+    try {
+      await TG.api('/api/keyboards/' + item.id, { method: 'DELETE' });
+      TG.toast('Klávesnice smazána.', 'success');
+      return true;
+    } catch (err) {
+      TG.toast(err.message, 'error');
+      btn.disabled = false;
+      return false;
+    }
+  };
+
   TG.showRecovery = function (code, options) {
     const opts = options || {};
     const dialog = recoveryDialog();

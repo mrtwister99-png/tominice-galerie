@@ -85,8 +85,17 @@ Obnova v **Terminálu** Homedroidu (místo `DATUM` dosaď datum ze jména soubor
 | `HOST` | rozhraní | `0.0.0.0` |
 | `GALLERY_DATA_DIR` | databáze a obrázky | `./data` |
 | `GALLERY_BACKUP_DIR` | kam ukládat týdenní zálohy | pod `/srv/` viz Záloha a obnova, jinde vypnuto |
+| `GALLERY_ADMINS` | přezdívky správců oddělené čárkou; vidí nahlášené a smí smazat cizí klávesnici | nikdo |
 | `GALLERY_HOST` | veřejný hostname, pokud zápisy končí chybou „Požadavek z cizí stránky“ | – |
 | `GALLERY_IP_SALT` | sůl pro hash IP adres | vygeneruje se do `secret.txt` |
+
+## Správce: nahlášené a mazání
+
+1. V galerii si založ účet (nebo použij svůj). Až potom přidej v Homedroidu proměnnou `GALLERY_ADMINS` se svou přezdívkou a nasazení restartuj. Přezdívka, která ještě účet nemá, by šla zaregistrovat někým cizím.
+2. V **Profilu** pak uvidíš oddíl **Nahlášené**: klávesnici buď necháš (*Nechat, vyřízeno*), nebo smažeš. Smazat jde i z detailu kterékoli klávesnice.
+3. Bez proměnné nahlášení dál přicházejí a ukládají se, jen je nikdo nevidí. E-mail galerie neposílá, občas se podívej.
+
+Připravené styly účtu `tomovnice` se po smazání při dalším startu vrátí.
 
 ## Účet a obnova hesla
 

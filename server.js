@@ -117,6 +117,16 @@ db.exec(`
   );
   CREATE INDEX IF NOT EXISTS idx_follows_followed ON follows(followed_id);
 
+  -- Nahlasene klavesnice: duvod a poznamka, bez udaju o tom, kdo nahlasil. Se smazanou klavesnici zmizi.
+  CREATE TABLE IF NOT EXISTS reports (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    keyboard_id INTEGER NOT NULL REFERENCES keyboards(id) ON DELETE CASCADE,
+    reason TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_reports_keyboard ON reports(keyboard_id);
+
   CREATE TABLE IF NOT EXISTS reg_attempts (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     ip_hash TEXT,
@@ -457,7 +467,7 @@ app.use(function (req, res, next) {
     ).get(sha256(token));
     if (row) {
       if (row.expires_at > Date.now()) {
-        req.user = { id: row.user_id, nickname: row.nickname };
+        req.user = { id: row.user_id, nickname: row.nickname, admin: ADMINS.includes(row.nickname.toLowerCase()) };
         req.sessionHash = sha256(token);
       } else {
         db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(sha256(token));
@@ -466,6 +476,16 @@ app.use(function (req, res, next) {
   }
   next();
 });
+
+// Spravci galerie: prezdivky z promenne prostredi. Vidi nahlasene a smi smazat cizi klavesnici.
+const ADMINS = String(process.env.GALLERY_ADMINS || '').toLowerCase().split(',')
+  .map(function (name) { return name.trim(); }).filter(Boolean);
+
+function requireAdmin(req, res, next) {
+  if (!req.user) return fail(res, 401, 'Pro tuto akci se musíš přihlásit.');
+  if (!req.user.admin) return fail(res, 403, 'Tohle může jen správce galerie.');
+  next();
+}
 
 function requireUser(req, res, next) {
   if (!req.user) return fail(res, 401, 'Pro tuto akci se musíš přihlásit.');
@@ -579,7 +599,7 @@ app.post('/api/logout', function (req, res) {
 });
 
 app.get('/api/me', function (req, res) {
-  res.json({ user: req.user ? { id: req.user.id, nickname: req.user.nickname } : null });
+  res.json({ user: req.user ? { id: req.user.id, nickname: req.user.nickname, admin: req.user.admin } : null });
 });
 
 app.post('/api/recover', async function (req, res, next) {
@@ -979,10 +999,50 @@ app.delete('/api/keyboards/:id', requireUser, function (req, res) {
   const id = Number(req.params.id);
   const row = db.prepare('SELECT id, user_id, image_path FROM keyboards WHERE id = ?').get(id);
   if (!row) return fail(res, 404, 'Klávesnice neexistuje.');
-  if (row.user_id !== req.user.id) return fail(res, 403, 'Tuto klávesnici nemůžeš smazat.');
+  if (row.user_id !== req.user.id && !req.user.admin) return fail(res, 403, 'Tuto klávesnici nemůžeš smazat.');
 
   db.prepare('DELETE FROM keyboards WHERE id = ?').run(id);
   removeUpload(row.image_path);
+  res.json({ ok: true });
+});
+
+// Nahlaseni: i bez uctu, protoze prava muze hajit i nekdo, kdo v galerii neni.
+const REPORT_REASONS = ['font', 'image', 'content', 'spam', 'other'];
+const MAX_REPORTS = 20;
+app.post('/api/keyboards/:id/report', function (req, res) {
+  const id = Number(req.params.id);
+  const body = req.body || {};
+  if (!db.prepare('SELECT 1 FROM keyboards WHERE id = ?').get(id)) return fail(res, 404, 'Klávesnice neexistuje.');
+  if (!REPORT_REASONS.includes(body.reason)) return fail(res, 400, 'Vyber důvod nahlášení.');
+  const note = cleanText(body.note, 500);
+  if (body.reason === 'other' && !note) return fail(res, 400, 'Napiš, co je špatně.');
+  if (tooMany('report|' + clientIp(req), 5, HOUR)) return fail(res, 429, TOO_MANY);
+  // Nad strop se uz neuklada, spravce o klavesnici stejne vi.
+  const open = Number(db.prepare('SELECT COUNT(*) AS c FROM reports WHERE keyboard_id = ?').get(id).c);
+  if (open < MAX_REPORTS) {
+    db.prepare('INSERT INTO reports (keyboard_id, reason, note, created_at) VALUES (?, ?, ?, ?)').run(id, body.reason, note, Date.now());
+    console.log('[nahlaseni] klavesnice ' + id + ', duvod ' + body.reason);
+  }
+  res.status(201).json({ ok: true });
+});
+
+app.get('/api/reports', requireAdmin, function (req, res) {
+  const rows = db.prepare('SELECT keyboard_id, reason, note, created_at FROM reports ORDER BY created_at DESC').all();
+  const order = rows.map(function (r) { return r.keyboard_id; }).filter(function (id, i, all) { return all.indexOf(id) === i; });
+  const find = db.prepare('SELECT k.*, u.nickname FROM keyboards k JOIN users u ON u.id = k.user_id WHERE k.id = ?');
+  res.set('Cache-Control', 'no-store');
+  res.json({ items: order.map(function (id) {
+    return {
+      keyboard: mapKeyboard(find.get(id)),
+      reports: rows.filter(function (r) { return r.keyboard_id === id; })
+        .map(function (r) { return { reason: r.reason, note: r.note, created_at: r.created_at }; })
+    };
+  }) });
+});
+
+// Vyrizeno: klavesnice zustane, nahlaseni zmizi.
+app.delete('/api/keyboards/:id/reports', requireAdmin, function (req, res) {
+  db.prepare('DELETE FROM reports WHERE keyboard_id = ?').run(Number(req.params.id));
   res.json({ ok: true });
 });
 

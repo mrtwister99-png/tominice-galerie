@@ -6,7 +6,7 @@ Webová galerie vzhledů offline klávesnice Tomovnice pro Android.
 - Ukázka psaní tahem se stopou a efektem po tahu podle daného vzhledu. Jde o přiblížení, ne o přesnou kopii aplikace.
 - Připravené styly: Black&white, No way!, We cute, Go for it!, Night, Easy.
 - Účet bez e-mailu, hvězdičky, vlastní příspěvky, veřejné profily autorů.
-- Vlastní písmo: autor uvede název a `https://` odkaz (soubor se nenahrává) a může přiložit snímek klávesnice. Za licenci odpovídá autor příspěvku, viz [pravidla](public/pravidla.html) (`/pravidla`).
+- Vlastní písmo: autor uvede název a `https://` odkaz (soubor se nenahrává) a může přiložit snímek klávesnice. Za licenci odpovídá autor příspěvku, viz [pravidla](public/pravidla.html) (`/pravidla`). Každý může klávesnici nahlásit; správce (`GALLERY_ADMINS`) nahlášené vidí v profilu a smí je smazat.
 - **Design dne** nahoře: velká klávesnice, na které se rovnou píše. Každý den je to další z nejlepších.
 - **Živá zeď**: klávesnice na kartách píšou samy; velikost dlaždice určuje počet zkopírování.
 - **Showroom** (tlačítko Zkus nebo klepnutí na kartu): textové pole v barvách vzhledu a pod ním klávesnice. Funguje ťukání, tah, podržení (háčky a čárky), velká písmena, znaky pod ?123, návrhy slov i klávesnice počítače. Slova z tahu hledá jednoduché porovnání tvaru, není to dekodér z aplikace.

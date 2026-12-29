@@ -106,6 +106,30 @@ async function checkAccount(base) {
   item = (await call('GET', '/api/profile', mine)).data.keyboards[0];
   assert.strictEqual(item.font_url, 'https://fonts.example.org/x');
 
+  // Nahlaseni bez uctu; cizi klavesnici smaze jen spravce.
+  const second = await call('POST', '/api/register', '', { nickname: 'spravce', password: oldPass, password2: oldPass });
+  const third = await call('POST', '/api/register', '', { nickname: 'cizinec', password: oldPass, password2: oldPass });
+  const target = '/api/keyboards/' + item.id;
+  assert.strictEqual((await call('GET', '/api/me', mine)).data.user.admin, false);
+  assert.strictEqual((await call('GET', '/api/me', second.cookie)).data.user.admin, true);
+  assert.strictEqual((await call('POST', target + '/report', '', { reason: 'nesmysl' })).status, 400);
+  assert.strictEqual((await call('POST', target + '/report', '', { reason: 'other', note: '  ' })).status, 400);
+  assert.strictEqual((await call('POST', '/api/keyboards/999999/report', '', { reason: 'font' })).status, 404);
+  assert.strictEqual((await call('POST', target + '/report', '', { reason: 'font', note: 'bez licence' })).status, 201, 'nahlaseni');
+  assert.strictEqual((await call('GET', '/api/reports', '')).status, 401);
+  assert.strictEqual((await call('GET', '/api/reports', third.cookie)).status, 403);
+  const reported = (await call('GET', '/api/reports', second.cookie)).data.items;
+  assert.deepStrictEqual([reported.length, reported[0].keyboard.id, reported[0].reports[0].reason, reported[0].reports[0].note],
+    [1, item.id, 'font', 'bez licence']);
+  assert.strictEqual((await call('DELETE', target + '/reports', third.cookie)).status, 403);
+  assert.strictEqual((await call('DELETE', target + '/reports', second.cookie)).status, 200);
+  assert.strictEqual((await call('GET', '/api/reports', second.cookie)).data.items.length, 0, 'vyrizeno');
+  for (let i = 0; i < 4; i++) await call('POST', target + '/report', '', { reason: 'spam' });
+  assert.strictEqual((await call('POST', target + '/report', '', { reason: 'spam' })).status, 429, 'hromadne nahlasovani');
+  assert.strictEqual((await call('DELETE', target, third.cookie)).status, 403, 'cizi mazani');
+  assert.strictEqual((await call('DELETE', target, second.cookie)).status, 200, 'mazani spravcem');
+  assert.strictEqual((await call('GET', '/api/reports', second.cookie)).data.items.length, 0, 'nahlaseni zmizi s klavesnici');
+
   const other = (await call('POST', '/api/login', '', { nickname: 'zkouska', password: oldPass })).cookie;
   assert.strictEqual((await call('GET', '/api/profile', other)).status, 200);
   const change = { password: newPass, password2: newPass };
@@ -205,7 +229,7 @@ async function checkServer() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tg-check-'));
   const port = await freePort();
   const child = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
-    env: Object.assign({}, process.env, { GALLERY_DATA_DIR: dir, PORT: String(port), HOST: '127.0.0.1',
+    env: Object.assign({}, process.env, { GALLERY_DATA_DIR: dir, GALLERY_ADMINS: ' Spravce ,', PORT: String(port), HOST: '127.0.0.1',
       GALLERY_APP_CERTS: ' ' + Array(32).fill('ab').join(':') + ',spatny' }),
     stdio: ['ignore', 'pipe', 'pipe']
   });

@@ -245,16 +245,7 @@
     deleteBtn.className = 'btn btn-danger btn-small';
     deleteBtn.textContent = 'Smazat';
     deleteBtn.addEventListener('click', async function () {
-      if (!confirm('Smazat klávesnici „' + item.title + '“? Hvězdičky zmizí taky.')) return;
-      deleteBtn.disabled = true;
-      try {
-        await TG.api('/api/keyboards/' + item.id, { method: 'DELETE' });
-        TG.toast('Klávesnice smazána.', 'success');
-        loadProfile();
-      } catch (err) {
-        TG.toast(err.message, 'error');
-        deleteBtn.disabled = false;
-      }
+      if (await TG.removeKeyboard(item, deleteBtn)) loadProfile();
     });
 
     actions.appendChild(TG.useButtons(item));
@@ -267,6 +258,82 @@
     body.appendChild(actions);
     card.appendChild(body);
     return card;
+  }
+
+  // Nahlasene klavesnice: vidi jen spravce galerie.
+  function makeReportCard(entry) {
+    const item = entry.keyboard;
+    const card = document.createElement('article');
+    card.className = 'card manage-card';
+    card.appendChild(makeMedia(item));
+    const body = document.createElement('div');
+    body.className = 'card-body';
+    body.appendChild(TG.cardHead(item, '/uzivatel?jmeno=' + encodeURIComponent(item.nickname)));
+    if (item.image_path) {
+      const img = document.createElement('img');
+      img.className = 'shot';
+      img.src = item.image_path;
+      img.alt = 'Snímek klávesnice ' + item.title;
+      body.appendChild(img);
+    }
+    const extra = describe(item);
+    if (extra) body.appendChild(extra);
+    if (TG.hasOwnFont(item)) {
+      const font = document.createElement('p');
+      font.className = 'meta';
+      font.textContent = 'Písmo: ' + [item.font_name, item.font_url].filter(Boolean).join(' · ');
+      body.appendChild(font);
+    }
+    const list = document.createElement('ul');
+    entry.reports.forEach(function (r) {
+      const li = document.createElement('li');
+      li.textContent = TG.formatDate(r.created_at) + ': ' + (TG.REPORT_REASONS[r.reason] || r.reason) + (r.note ? ' – ' + r.note : '');
+      list.appendChild(li);
+    });
+    body.appendChild(list);
+    const actions = document.createElement('div');
+    actions.className = 'actions';
+    const keep = document.createElement('button');
+    keep.type = 'button';
+    keep.className = 'btn btn-secondary btn-small';
+    keep.textContent = 'Nechat, vyřízeno';
+    keep.addEventListener('click', async function () {
+      keep.disabled = true;
+      try {
+        await TG.api('/api/keyboards/' + item.id + '/reports', { method: 'DELETE' });
+        loadReports();
+      } catch (err) {
+        TG.toast(err.message, 'error');
+        keep.disabled = false;
+      }
+    });
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'btn btn-danger btn-small';
+    remove.textContent = 'Smazat';
+    remove.addEventListener('click', async function () {
+      if (await TG.removeKeyboard(item, remove)) loadProfile();
+    });
+    actions.appendChild(keep);
+    actions.appendChild(remove);
+    body.appendChild(actions);
+    card.appendChild(body);
+    return card;
+  }
+
+  async function loadReports() {
+    const me = await TG.me();
+    if (!me || !me.admin) return;
+    try {
+      const items = (await TG.api('/api/reports')).items;
+      const grid = document.getElementById('reported-keyboards');
+      grid.innerHTML = '';
+      items.forEach(function (entry) { grid.appendChild(makeReportCard(entry)); });
+      document.getElementById('no-reports').hidden = items.length !== 0;
+      document.getElementById('reports-section').hidden = false;
+    } catch (err) {
+      TG.toast(err.message, 'error');
+    }
   }
 
   function render(profile) {
@@ -299,6 +366,7 @@
     try {
       const profile = await TG.api('/api/profile');
       render(profile);
+      loadReports();
     } catch (err) {
       if (err.status === 401) {
         location.replace('/?prihlasit=1');

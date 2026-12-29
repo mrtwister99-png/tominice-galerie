@@ -625,6 +625,19 @@
     info.appendChild(element('p', 'form-note',
       'Klepni na Použít, otevře se Tomovnice a vybereš profil. Nebo kód zkopíruj: Vzhled a rozložení → Vložit kód → Použít kód.'));
     info.appendChild(element('div', 'code-box', item.code));
+
+    // Dole: nahlasit cizi klavesnici, smazat vlastni (spravce kteroukoli).
+    const manage = element('div', 'detail-actions');
+    if (!me || me.id !== item.user_id) manage.appendChild(button('btn btn-small', 'Nahlásit', function () { TG.report(item); }));
+    if (me && (me.id === item.user_id || me.admin)) {
+      const remove = button('btn btn-danger btn-small', 'Smazat', async function () {
+        if (!(await TG.removeKeyboard(item, remove))) return;
+        detailDialog.close();
+        loadGallery();
+      });
+      manage.appendChild(remove);
+    }
+    info.appendChild(manage);
     return info;
   }
 
