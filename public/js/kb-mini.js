@@ -13,7 +13,7 @@
   const SIDE = 140;            // strana ctverecku v dp
   const BAR = 26;
   const KEY_W = 42, KEY_H = 36;
-  const TAP_STEP = 430, TAP_CYCLE = TAP_STEP * 9 + 2400;
+  const TAP_STEP = 430, TAP_REST = 2400;
   const START = 400, SWIPE = 2100, END = START + SWIPE, SWIPE_CYCLE = 6400;
 
   function clamp(t) { return Math.min(1, Math.max(0, t)); }
@@ -118,6 +118,10 @@
     return value === 'rainbow' ? rainbow((seed + j * 0.17) % 1) : TK.col(value, TK.col(PAINTS[j]));
   }
 
+  // Sila barev znaku a obrysu po klepnuti (tapEnvelope): drzi 55 % delky efektu a mizi spolecne s nim.
+  function timeline(t, total) { return 1 - smooth((t / total - 0.55) / 0.45); }
+  const TAP_LENGTH = { glitch: 355, ghost: 1040, pop: 830, cut: 920, plasma: 950 };
+
   // Zmeny samotne klavesy (vypln, znak, meritko) podle efektu; `age` = cas od klepnuti.
   // `seq` = seminko nahody a stridani barev (vychozi cislo klavesy), `hold` = jak dlouho drzel prst (Infinity = porad).
   function tapKey(base, i, age, effect, seq, hold) {
@@ -128,13 +132,16 @@
     const down = Math.max(PRESS_HOLD, hold || 0);
     const press = age < down ? Math.min(1, age / 80) : Math.pow(1 - Math.min(1, (age - down) / 140), 2);
     const e = { scale: 1 - 0.04 * press, seq: n };
-    // Barvy znaku a obrysu po klepnuti drzi 2,5 s a zhasnou.
-    if (s.tap_text_color || s.outline_tap_color || s.tap_text_color2 || s.outline_tap_color2 ||
-      s.tap_char_outline_color || s.tap_hint_color) e.tap = age < 2500 ? 1 : clamp(1 - (age - 2500) / 400);
+    // Cas s nastavenou dobou barev; bez efektu drzi barvy znaku a obrysu 2,5 s a zhasnou.
+    const by = s.tap_time_percent / 100, clock = age / by;
+    const colored = !!(s.tap_text_color || s.outline_tap_color || s.tap_text_color2 || s.outline_tap_color2 ||
+      s.tap_char_outline_color || s.tap_digit_char_outline_color || s.tap_hint_color);
+    if (colored) e.tap = effect === 'orbit' ? 1 - smooth((clock - 1550) / 300) : TAP_LENGTH[effect] ? timeline(clock, TAP_LENGTH[effect]) : clamp(1 - (clock - 2500) / 400);
 
     let neon = 0, color = null, paint = null;
     if (effect === 'neon' || effect === 'rubber' || effect === 'shape' || (effect === 'none' && s.tap_key_color)) {
-      neon = clamp(1 - age / 1000);
+      neon = clamp(1 - clock / 1000);
+      if (colored) e.tap = neon;
       color = tapColor(m, n, effect);
       if (neon > 0) e.textColor = TK.mix(m.th.text, textOn(color), neon);
       if (effect === 'rubber') {
@@ -152,8 +159,9 @@
         if (v !== 0) e.shape = { kind: (n % 8 + 8) * 3 % 8, a: v, wide: k0.kind === 'space' };
       }
     } else if (effect === 'paint') {
-      const stay = 3000 + rnd(n, 3) * 4500;
-      const a = age < stay ? 1 : 1 - smooth((age - stay) / 1500);
+      const stay = (3000 + rnd(n, 3) * 4500) * by;
+      const a = age < stay ? 1 : 1 - smooth((age - stay) / (1500 * by));
+      if (colored) e.tap = a;
       const count = s.paint_more ? 6 : 3, seed = rnd(n, 1);
       if (a > 0) {
         paint = { p: clamp(age / 420), a: a, seed: seed, c1: paintColor(m, n % count, seed), c2: paintColor(m, (n + 1) % count, seed) };
@@ -208,8 +216,8 @@
     };
 
     // Obvod a Plazma: pres obrys, pod znakem.
-    if (effect === 'orbit' && age < 1850) {
-      const run = clamp(age / 1000), back = smooth((age - 1250) / 600);
+    if (effect === 'orbit' && clock < 1850) {
+      const run = clamp(clock / 1000), back = smooth((clock - 1250) / 600);
       const prog = (1 - (1 - run) * (1 - run)) * (1 - back);
       e.over = function (ctx, k) {
         if (prog <= 0.005) return;
@@ -220,7 +228,7 @@
           c1: unit(c1), c2: unit(secondColor(m, n) || TK.mix(c1, WHITE, 0.5))
         });
       };
-    } else if (effect === 'plasma' && age < 950) {
+    } else if (effect === 'plasma' && clock < 950) {
       e.over = function (ctx, k) {
         const d = ctx.getTransform().a, c1 = tapColor(m, n, effect);
         let c2 = secondColor(m, n);
@@ -230,7 +238,7 @@
         box(ctx, k.x, k.y, k.w, k.h, k.r);
         ctx.clip();
         TK.shader(ctx, 'plasma', k.x, k.y, k.w, k.h, 0, 0, {
-          size: [k.w * d, k.h * d], t: age / 950, seed: [0.15 + rnd(n, 1) * 0.7, 0.15 + rnd(n, 2) * 0.7],
+          size: [k.w * d, k.h * d], t: clock / 950, seed: [0.15 + rnd(n, 1) * 0.7, 0.15 + rnd(n, 2) * 0.7],
           c1: unit(c1), c2: unit(c2)
         });
         ctx.restore();
@@ -342,8 +350,8 @@
       }
     } else if (effect === 'ghost') {
       // Dva pulzy po sobe, kazdy nahodne v jedne z obou barev.
-      const second = age >= 540;
-      const q = (second ? age - 540 : age) / 500;
+      const clock = age / (s.tap_time_percent / 100), second = clock >= 540;
+      const q = (second ? clock - 540 : clock) / 500;
       if (q < 1 && age >= 0) {
         const main = mainColor(m, s.neon_color, n), other = secondColor(m, n) || main;
         const colored = rnd(n, second ? 53 : 47) < 0.5;
@@ -386,7 +394,7 @@
   function drawTap(ctx, m, now) {
     const s = m.s;
     const effect = effectOf(s);
-    const t = now % TAP_CYCLE;
+    const t = now % (TAP_STEP * 9 + 500 + (TAP_REST - 500) * Math.max(1, s.tap_time_percent / 100));
     const fx = new Map();
     const count = Math.min(9, Math.floor(t / TAP_STEP) + 1);
     for (let i = 0; i < count; i++) fx.set(i, tapKey(m, i, t - i * TAP_STEP, effect));
@@ -405,7 +413,7 @@
   /* --------------------------------------------------------------------- tah */
 
   function drawSwipe(ctx, m, path, now) {
-    const t = now % SWIPE_CYCLE;
+    const t = now % (SWIPE_CYCLE + TK.anim.longer(m.s));
     const after = t - END;
     TK.anim.scene(ctx, m, path, t, { start: START, swipe: SWIPE }, function () {
       let text = '';
@@ -413,7 +421,7 @@
       if (after >= 0) text = WORD.toLowerCase();
       else if (t > START) text = WORD.slice(0, path.stops.filter(function (p) { return p.d <= head + 0.5; }).length);
       // U stylu Text leti slovo pres radek; dokud tam je, maly napis se neukazuje.
-      if (m.s.glow_style === 'ghost' && m.s.swipe_glow !== false && after >= 0 && after < 1530) text = '';
+      if (m.s.glow_style === 'ghost' && m.s.swipe_glow !== false && after >= 0 && after < 450 + 1080 * m.s.done_time_percent / 100) text = '';
       wordBar(ctx, m, text, after >= 0, after >= 0);
     });
   }

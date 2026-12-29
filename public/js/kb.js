@@ -24,7 +24,8 @@
   const DEFAULTS = {
     theme: 'custom', accent_color: '#1C70FF', custom_background: '#111113', custom_key: '', custom_text: '#F4F4F5',
     key_height_dp: 53, bar_height_dp: 44, key_width_dp: 38, key_radius_dp: 10, key_text_percent: 123, key_gap_dp: 5,
-    row_gap_dp: 10, key_font: 'system', trail_width_dp: 5, trail_length_percent: 100, key_label_x: 0.5,
+    row_gap_dp: 10, key_font: 'system', trail_width_dp: 5, trail_length_percent: 100,
+    tap_time_percent: 100, trace_time_percent: 100, done_time_percent: 100, key_label_x: 0.5,
     key_label_y: 0.5, key_hint_x: 1, key_hint_y: 0, hint_percent: 120, hint_color: '', label_weight: 600,
     digit_weight: 500, key_hints: true, key_shadow: false, swipe_trail: true, glow_color: '#4D8FFF',
     glow_color2: '', glow_style: 'neon', trail_style: 'line', trail_color: '', trail_color2: '', trail_extra: 'none',
@@ -111,6 +112,7 @@
     range('key_height_dp', 40, 72); range('bar_height_dp', 36, 64); range('key_radius_dp', 2, 22);
     range('key_gap_dp', 0, 10); range('row_gap_dp', 0, 16); range('key_text_percent', 70, 200);
     range('hint_percent', 60, 180); range('trail_width_dp', 1, 12); range('trail_length_percent', 30, 200);
+    range('tap_time_percent', 50, 400); range('trace_time_percent', 50, 400); range('done_time_percent', 50, 400);
     range('label_weight', 100, 900); range('digit_weight', 100, 900); range('key_width_dp', 0, 48);
     return s;
   }
@@ -119,7 +121,7 @@
 
   const OXANIUM = { 200: 'ExtraLight', 300: 'Light', 400: 'Regular', 500: 'Medium', 600: 'SemiBold', 700: 'Bold', 800: 'ExtraBold' };
   const SINGLE = { 'Chango.ttf': 'Chango', 'youregone.ttf': 'youregone', 'vectroid.ttf': 'vectroid', 'Gameplay.ttf': 'Gameplay', 'Black Ops One.ttf': 'BlackOpsOne', 'Bungee.ttf': 'Bungee',
-    'Pixel12x10.ttf': 'Pixel12x10', 'Pixel12x10 Mono.ttf': 'Pixel12x10Mono', 'Geet Block.ttf': 'GeetBlock' };
+    'Pixel12x10.ttf': 'Pixel12x10', 'Pixel12x10 Mono.ttf': 'Pixel12x10Mono' };
   const CIKUTRA = { 200: 'UltraLight', 300: 'Light', 400: 'Regular', 500: 'Medium', 600: 'SemiBold', 700: 'Bold', 800: 'UltraBold', 900: 'Black' };
   // Znaky, ktere v pismu chybi (hacky, carky), se v aplikaci kresli Oxaniem (KeyFonts.withFallback).
   const FALLBACK = 'Oxanium-Regular';
@@ -443,8 +445,9 @@
     ctx.closePath();
   }
 
-  // `overlay` kresli pres plochu klavesy, ale pod znak (cara "Kresleni").
-  function drawKey(ctx, base_, k, e, overlay) {
+  // `overlay` kresli pres plochu klavesy, ale pod znak (cara "Kresleni"). Se seznamem `late` se znak jen odlozi:
+  // nakresli se az po vsech klavesach (nad kourem).
+  function drawKey(ctx, base_, k, e, overlay, late) {
     const m = local(base_, k.vx + k.vw / 2);
     const s = m.s, th = m.th, L = m.L;
     const cx = k.vx + k.vw / 2;
@@ -472,9 +475,12 @@
       ctx.fillStyle = css(th.keyShadow, 0.6);
       ctx.fill();
     }
-    ctx.save();
-    ctx.translate(0, lift);
-    if (e.sx !== undefined) { ctx.translate(cx, cy); ctx.scale(e.sx, e.sy); ctx.translate(-cx, -cy); }
+    function move() {
+      ctx.save();
+      ctx.translate(0, lift);
+      if (e.sx !== undefined) { ctx.translate(cx, cy); ctx.scale(e.sx, e.sy); ctx.translate(-cx, -cy); }
+    }
+    move();
 
     if (filled) {
       let base = k.kind === 'enter' ? th.accent : digitOwn ? col(s.digit_key_color, th.key) :
@@ -538,12 +544,6 @@
       ctx.restore();
     }
 
-    if (e.tap > 0 && e.tapFill) {
-      plate(ctx, cx - hw, cy - hh, hw * 2, hh * 2, r);
-      ctx.fillStyle = css(e.tapColor, e.tapFill * e.tap);
-      ctx.fill();
-    }
-
     if (e.under) e.under(ctx, area);
 
     // Obrys.
@@ -572,7 +572,7 @@
       if (oc2) outDir = dir;
     }
     state(s.trace_outline_color, s.trace_outline_color2, trace, 'swipe', e.passSeq || 0, s.trace_outline_grad_dir);
-    state(s.outline_tap_color, s.outline_tap_color2, e.tap > 0.4 ? 1 : 0, 'tap', e.seq || 0, s.tap_outline_grad_dir);
+    state(s.outline_tap_color, s.outline_tap_color2, e.tap || 0, 'tap', e.seq || 0, s.tap_outline_grad_dir);
     state(s.outline_passed_color, s.outline_passed_color2, success, 'done', e.odd || 0, s.done_outline_grad_dir);
     if (oc) {
       const w = Math.min(6, Math.max(1, Number(s.outline_width_dp) || 2));
@@ -609,11 +609,7 @@
       textState(s.passed_text_color, s.passed_text_color2, success, 'done', e.odd || 0, s.done_text_grad_dir);
     }
     if (e.textColor) { fg = e.textColor; textGrad = ''; }
-    if (e.tap > 0.4) {
-      fg = col(s.tap_text_color, e.tapFill ? (lum(e.tapColor) > 0.55 ? INK : WHITE) : fg);
-      if (s.tap_text_color) textGrad = '';
-      textState(s.tap_text_color, s.tap_text_color2, 1, 'tap', e.seq || 0, s.tap_text_grad_dir);
-    }
+    if (e.tap > 0) textState(s.tap_text_color, s.tap_text_color2, e.tap, 'tap', e.seq || 0, s.tap_text_grad_dir);
 
     if (e.over) e.over(ctx, area);
 
@@ -625,51 +621,60 @@
       ctx.restore();
     }
 
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'alphabetic';
-    if (isChar) {
-      const size = 19 * s.key_text_percent / 100;
-      const weight = k.digit ? s.digit_weight : s.label_weight;
-      ctx.font = fontCss(s, weight, size);
-      const at = lockOf(s.label_locks, k.code, s.key_label_x, s.key_label_y);
-      const tx = cx + (at[0] - 0.5) * 2 * Math.max(0, hw - size * 0.3 - 2);
-      const ty = cy + (at[1] - 0.5) * 2 * Math.max(0, hh - size * 0.36 - 2);
-      ctx.fillStyle = textGrad ? grad(ctx, tx, ty, size * 0.45, size * 0.4, textDir, fg, textGrad) : css(fg);
-      ctx.save();
-      if (e.labelAlpha !== undefined) ctx.globalAlpha *= e.labelAlpha;
-      if (e.labelScale !== undefined) { ctx.translate(tx, ty); ctx.scale(e.labelScale, e.labelScale); ctx.translate(-tx, -ty); }
-      if (e.turn) { ctx.translate(tx, ty); ctx.scale(Math.cos(e.turn) || 0.001, 1); ctx.translate(-tx, -ty); }
-      if (e.rot) { ctx.translate(tx, ty); ctx.rotate(e.rot); ctx.translate(-tx, -ty); }
-      const y = baseline(ctx, ty);
-      // Obrys znaku: zaklad a barvy stavu (CharOutline.color), posledni vyhrava.
-      const own = k.digit && s.digit_char_outline;
-      let edge = own || s.char_outline ? col(own ? s.digit_char_outline_color || s.char_outline_color : s.char_outline_color, oc || th.accent) : null;
-      [[k.digit && s.tap_digit_char_outline_color || s.tap_char_outline_color, e.tap || 0],
-        [s.trace_char_outline_color, trace], [s.passed_char_outline_color, success]].forEach(function (state) {
-        const color = col(state[0], null);
-        if (color && state[1] > 0) edge = edge ? mix(edge, color, Math.min(1, state[1])) : color;
-      });
-      if (edge) {
-        ctx.strokeStyle = css(edge);
-        ctx.lineWidth = 2.5;
-        ctx.lineJoin = 'round';
-        ctx.strokeText(k.c, tx, y);
-      }
-      ctx.fillText(k.c, tx, y);
+    if (late) {
       ctx.restore();
-    } else if (k.kind === 'space') {
-      ctx.font = Math.min(L.rowH * 0.24, 13) + 'px ' + SYSTEM_FONT;
-      ctx.fillStyle = css(th.textDim);
-      const label = s.language === 'cs' ? 'Čeština' : s.language === 'en' ? 'English' : 'Čeština · English';
-      ctx.fillText(label, cx, baseline(ctx, cy));
-    } else if (k.kind === 'mode') {
-      ctx.font = '600 ' + Math.min(L.rowH * 0.27, L.unit * 0.36) + 'px ' + SYSTEM_FONT;
-      ctx.fillStyle = css(fg);
-      ctx.fillText(k.label || '?123', cx, baseline(ctx, cy));
-    } else {
-      drawIcon(ctx, k.kind, cx, cy, Math.min(k.vw, k.h) * 0.2, css(fg));
+      late.push(function () { move(); face(); ctx.restore(); });
+      return;
     }
+    face();
     ctx.restore();
+
+    function face() {
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'alphabetic';
+      if (isChar) {
+        const size = 19 * s.key_text_percent / 100;
+        const weight = k.digit ? s.digit_weight : s.label_weight;
+        ctx.font = fontCss(s, weight, size);
+        const at = lockOf(s.label_locks, k.code, s.key_label_x, s.key_label_y);
+        const tx = cx + (at[0] - 0.5) * 2 * Math.max(0, hw - size * 0.3 - 2);
+        const ty = cy + (at[1] - 0.5) * 2 * Math.max(0, hh - size * 0.36 - 2);
+        ctx.fillStyle = textGrad ? grad(ctx, tx, ty, size * 0.45, size * 0.4, textDir, fg, textGrad) : css(fg);
+        ctx.save();
+        if (e.labelAlpha !== undefined) ctx.globalAlpha *= e.labelAlpha;
+        if (e.labelScale !== undefined) { ctx.translate(tx, ty); ctx.scale(e.labelScale, e.labelScale); ctx.translate(-tx, -ty); }
+        if (e.turn) { ctx.translate(tx, ty); ctx.scale(Math.cos(e.turn) || 0.001, 1); ctx.translate(-tx, -ty); }
+        if (e.rot) { ctx.translate(tx, ty); ctx.rotate(e.rot); ctx.translate(-tx, -ty); }
+        const y = baseline(ctx, ty);
+        // Obrys znaku: zaklad a barvy stavu (CharOutline.color), posledni vyhrava.
+        const own = k.digit && s.digit_char_outline;
+        let edge = own || s.char_outline ? col(own ? s.digit_char_outline_color || s.char_outline_color : s.char_outline_color, oc || th.accent) : null;
+        [[k.digit && s.tap_digit_char_outline_color || s.tap_char_outline_color, e.tap || 0],
+          [s.trace_char_outline_color, trace], [s.passed_char_outline_color, success]].forEach(function (state) {
+          const color = col(state[0], null);
+          if (color && state[1] > 0) edge = edge ? mix(edge, color, Math.min(1, state[1])) : color;
+        });
+        if (edge) {
+          ctx.strokeStyle = css(edge);
+          ctx.lineWidth = 2.5;
+          ctx.lineJoin = 'round';
+          ctx.strokeText(k.c, tx, y);
+        }
+        ctx.fillText(k.c, tx, y);
+        ctx.restore();
+      } else if (k.kind === 'space') {
+        ctx.font = Math.min(L.rowH * 0.24, 13) + 'px ' + SYSTEM_FONT;
+        ctx.fillStyle = css(th.textDim);
+        const label = s.language === 'cs' ? 'Čeština' : s.language === 'en' ? 'English' : 'Čeština · English';
+        ctx.fillText(label, cx, baseline(ctx, cy));
+      } else if (k.kind === 'mode') {
+        ctx.font = '600 ' + Math.min(L.rowH * 0.27, L.unit * 0.36) + 'px ' + SYSTEM_FONT;
+        ctx.fillStyle = css(fg);
+        ctx.fillText(k.label || '?123', cx, baseline(ctx, cy));
+      } else {
+        drawIcon(ctx, k.kind, cx, cy, Math.min(k.vw, k.h) * 0.2, css(fg));
+      }
+    }
   }
 
   function drawHint(ctx, base_, k, e) {
@@ -700,7 +705,9 @@
 
   const NONE = {};
 
-  TK.draw = function (ctx, m, fx, overlay) {
+  // `smoke` kresli mezi klavesy a znaky (stopa Kour).
+  TK.draw = function (ctx, m, fx, overlay, smoke) {
+    const late = smoke ? [] : null;
     const s = m.s, th = m.th, L = m.L, width = m.W || W;
     const second = s.background_color2 || (s.theme === 'custom' && s.custom_background === 'rainbow' ? 'rainbow' : '');
     ctx.fillStyle = second ? grad(ctx, width / 2, L.height / 2, width / 2, L.height / 2, s.bg_grad_dir, th.bg, second) : css(th.bg);
@@ -711,13 +718,17 @@
     }
     L.keys.forEach(function (k, i) {
       const e = (fx && fx.get(i)) || NONE;
-      if (!e.star) drawKey(ctx, m, k, e, overlay);
+      if (!e.star) drawKey(ctx, m, k, e, overlay, late);
     });
     // Hvezdy presahuji sve klavesy, proto az po ostatnich.
     if (fx) L.keys.forEach(function (k, i) {
       const e = fx.get(i);
-      if (e && e.star) drawKey(ctx, m, k, e, overlay);
+      if (e && e.star) drawKey(ctx, m, k, e, overlay, late);
     });
+    if (smoke) {
+      smoke();
+      late.forEach(function (face) { face(); });
+    }
     if (s.key_hints) {
       L.keys.forEach(function (k, i) {
         if (k.hint) drawHint(ctx, m, k, (fx && fx.get(i)) || NONE);

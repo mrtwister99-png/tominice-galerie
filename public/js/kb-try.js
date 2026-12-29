@@ -79,7 +79,7 @@
     function life(tap) {
       const held = tap.hold === Infinity ? 0 : tap.hold;
       if (!hasEffect(tap.index)) return Math.max(HOLD_MS, held);
-      return Math.max(TK.tap.effect(m.s) === 'paint' ? 9200 : 2950, held + 140);
+      return Math.max((TK.tap.effect(m.s) === 'paint' ? 9200 : 2950) * Math.max(1, m.s.tap_time_percent / 100), held + 140);
     }
 
     function look(tap, now) {
@@ -111,7 +111,7 @@
     function leaveLines() {
       const now = performance.now();
       traces.forEach(function (one) {
-        if (one.timing.lineSkip === undefined) one.timing.lineSkip = TK.anim.leaveLine(now - one.start, one.path.swipe);
+        if (one.timing.lineSkip === undefined) one.timing.lineSkip = TK.anim.leaveLine(now - one.start, one.path.swipe, m.s);
       });
     }
 
@@ -119,7 +119,7 @@
       const now = performance.now();
       g.path.finish();
       if (!g.path.quiet) traces.forEach(function (one) {
-        if (one.timing.wordSkip === undefined) one.timing.wordSkip = TK.anim.leaveWord(now - one.start - one.path.swipe);
+        if (one.timing.wordSkip === undefined) one.timing.wordSkip = TK.anim.leaveWord(now - one.start - one.path.swipe, m.s);
       });
       traces = traces.slice(1 - TRACES);
       traces.push({ path: g.path, start: g.start, end: g.path.swipe + g.path.settle(), timing: { start: 0, swipe: g.path.swipe } });
