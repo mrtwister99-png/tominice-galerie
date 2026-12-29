@@ -880,20 +880,32 @@
     const tNow = t - begin, visits = samplesFor(m, path, swipe).passed.visits || [], n = visits.length - 1;
     if (tNow < 0) return;
     const seed = path.seed || 0, width = m.W || TK.WIDTH, wide = 1.4 + s.trail_width_dp * 0.55, step = Math.min(60, 700 / Math.max(1, n));
-    const place = function (i, c) { return 0.14 + 0.72 * rand(seed, i, c); };
+    // Konec carky v jedne ose (LineTime.end): vedle sebe okraj klavesy, v prekryvu nahodne misto se sklonem.
+    const edge = function (lo, size, otherLo, otherSize, inset, place, shift) {
+      const from = Math.max(lo, otherLo) + inset, to = Math.min(lo + size, otherLo + otherSize) - inset;
+      if (to > from) return Math.min(to, Math.max(from, from + (to - from) * place + shift));
+      return lo + size / 2 < otherLo + otherSize / 2 ? lo + size - inset : lo + inset;
+    };
     const own = function (value, x) { return value === 'rainbow' ? TK.rainbow(x / width) : TK.col(value, null); };
+    // Mezi dvema klavesami je nejvys jedna carka, i kdyz se prst vrati.
+    const joined = new Set();
     ctx.save();
     ctx.lineCap = 'round';
     for (let i = 0; i < n; i++) {
+      const one = visits[i].i, two = visits[i + 1].i, pair = Math.min(one, two) * 100 + Math.max(one, two);
+      if (joined.has(pair)) continue;
+      joined.add(pair);
       const born = tNow - visits[i + 1].t, out = tNow - swipe - LINE_HOLD - i * step;
       if (born < 0 || out >= LINE_OUT) continue;
       const a = m.L.keys[visits[i].i], b = m.L.keys[visits[i + 1].i];
-      const x0 = a.vx + a.vw * place(i, 51), y0 = a.y + a.h * place(i, 52);
-      const dx = b.vx + b.vw * place(i, 53) - x0, dy = b.y + b.h * place(i, 54) - y0;
+      const px = rand(seed, i, 51), py = rand(seed, i, 52), tilt = Math.pow(2 * rand(seed, i, 53) - 1, 3) * 0.3 * b.h;
+      const ix = m.L.padX + b.vw * 0.05, iy = m.L.padY + b.h * 0.05;
+      const x0 = edge(a.vx, a.vw, b.vx, b.vw, ix, px, -tilt), y0 = edge(a.y, a.h, b.y, b.h, iy, py, -tilt);
+      const dx = edge(b.vx, b.vw, a.vx, a.vw, ix, px, tilt) - x0, dy = edge(b.y, b.h, a.y, a.h, iy, py, tilt) - y0;
       const grown = 1 - Math.pow(1 - clamp(born / LINE_GROW), 2), gone = Math.pow(clamp(out / LINE_OUT), 2);
       const first = own(s.trace_key_color, x0 + dx / 2) || m.th.accent, other = own(s.trace_key_color2, x0 + dx / 2);
       const color = !other ? first : TK.mode2(s, 'swipe', 'key') === 'grad' ? TK.mix(first, other, rand(seed, i, 55)) : TK.isSecond(s, 'swipe', 'key', i) ? other : first;
-      [[2.4, 70 / 255], [1, 1]].forEach(function (pen) {
+      [[1.6, 70 / 255], [1, 1]].forEach(function (pen) {
         ctx.lineWidth = wide * pen[0];
         ctx.strokeStyle = TK.css(color, pen[1]);
         line(ctx, x0 + dx * gone, y0 + dy * gone, x0 + dx * grown, y0 + dy * grown);
