@@ -371,12 +371,19 @@
       const x = (((a + Math.PI / 2) % part) + part) % part;
       return Math.cos(part / 2) / Math.cos(x - part / 2);
     }
-    for (let kind = 0; kind < 5; kind++) {
+    // Kapka a srdicko jsou krivky: t = 0 je nahore uprostred (spicka, zarez).
+    function curve(kind, t) {
+      const s = Math.sin(t), half = Math.abs(Math.sin(t / 2));
+      if (kind === 6) return [1.15 * s * half * Math.sqrt(half), -1.15 * Math.cos(t)];
+      return [1.12 * s * s * s, (-13 * Math.cos(t) + 5 * Math.cos(2 * t) + 2 * Math.cos(3 * t) + Math.cos(4 * t) - 2.5) / 14.5 * 1.08];
+    }
+    for (let kind = 0; kind < 8; kind++) {
       const list = [];
       for (let i = 0; i < 72; i++) {
         const a = turn * i / 72, c = Math.cos(a), s = Math.sin(a);
+        if (kind >= 6) { list.push(curve(kind, a + Math.PI / 2)); continue; }
         const r = kind === 0 ? 1.25 * polygon(a, 3) : kind === 1 ? 1 : kind === 2 ? 0.92 / Math.max(Math.abs(c), Math.abs(s)) :
-          kind === 3 ? 1.1 * polygon(a, 6) : Math.min(1.2 / Math.max(Math.abs(c), 0.001), 0.69 / Math.max(Math.abs(s), 0.001));
+          kind === 3 ? 1.1 * polygon(a, 6) : kind === 5 ? 1 / (Math.abs(c) / 0.88 + Math.abs(s) / 1.2) : Math.min(1.2 / Math.max(Math.abs(c), 0.001), 0.69 / Math.max(Math.abs(s), 0.001));
         list.push([r * c, r * s + (kind === 0 ? 0.2 : 0)]);
       }
       out.push(list);
@@ -384,7 +391,7 @@
     return out;
   })();
 
-  // Klavesa x, y, w, h promenena do tvaru; shape = { kind: 0..4, a: 0..1, wide: mezernik }.
+  // Klavesa x, y, w, h promenena do tvaru; shape = { kind: 0..7, a: 0..1, wide: mezernik }.
   function shapePath(ctx, x, y, w, h, radius, shape) {
     const hw = w / 2, hh = h / 2, cx = x + hw, cy = y + hh;
     if (hw <= 0 || hh <= 0) return;

@@ -15,6 +15,7 @@
   const SWIPE_FROM = 0.6;     // o kolik sirky klavesy se musi prst posunout, aby to byl tah
   const LONG_MS = 380;        // podrzeni: znak z rohu klavesy, mazani se opakuje
   const REPEAT_MS = 70;
+  const TRACES = 4;           // kolik tahu nejvys dobiha najednou
   const PRESS_MS = 90;        // jak dlouho "drzi" klavesa stisknuta z programu
   // Znaky pod ?123 po radach 10 + 9 + 7; bez rady cislic je prvni rada z cislic.
   const SIGNS = '@#€_&-+()/*"\':;!?%=~<>{}[]';
@@ -42,7 +43,7 @@
     const moving = !still && !!(TK.tap && TK.anim && TK.anim.livePath);
     let taps = [];         // zive klepnuti: { index, seq, time, hold, label }
     let gesture = null;    // prst na klavesnici, nebo tah z programu (auto)
-    let trace = null;      // dobihajici tah: { path, start, end }
+    let traces = [];       // dobihajici tahy od nejstarsiho: { path, start, end, timing }
     let seq = 0;
     let frame = 0;
     let shift = false, sym = false;
@@ -106,15 +107,28 @@
       g.done();
     }
 
+    // Zacal tah: predchozi v klidu dobehnou, jen stojici cara hned odjede.
+    function leaveLines() {
+      const now = performance.now();
+      traces.forEach(function (one) {
+        if (one.timing.lineSkip === undefined) one.timing.lineSkip = TK.anim.leaveLine(now - one.start, one.path.swipe);
+      });
+    }
+
     function endPath(g) {
+      const now = performance.now();
       g.path.finish();
-      trace = { path: g.path, start: g.start, end: g.path.swipe + g.path.settle() };
+      if (!g.path.quiet) traces.forEach(function (one) {
+        if (one.timing.wordSkip === undefined) one.timing.wordSkip = TK.anim.leaveWord(now - one.start - one.path.swipe);
+      });
+      traces = traces.slice(1 - TRACES);
+      traces.push({ path: g.path, start: g.start, end: g.path.swipe + g.path.settle(), timing: { start: 0, swipe: g.path.swipe } });
     }
 
     function paint(now) {
       if (!running) return;
       if (gesture && gesture.auto) ride(now);
-      if (trace && now - trace.start >= trace.end) trace = null;
+      traces = traces.filter(function (one) { return now - one.start < one.end; });
       taps = taps.filter(function (tap) { return tap.hold === Infinity || now - tap.time < life(tap); });
       // I kdyz prst stoji, draha pokracuje v case (ocas dojizdi).
       if (gesture && gesture.path) gesture.path.add(gesture.x, gesture.y, now - gesture.start);
@@ -132,10 +146,11 @@
       taps.forEach(function (tap) { fx.set(tap.index, Object.assign({}, fx.get(tap.index), look(tap, now))); });
 
       // Dokud je prst dole, cas konci tesne pred koncem tahu, takze efekt slova jeste nebezi.
-      const path = gesture && gesture.path ? gesture.path : trace && trace.path;
-      if (path) {
-        const t = gesture && gesture.path ? path.swipe - 1 : now - trace.start;
-        TK.anim.scene(ctx, m, path, t, { start: 0, swipe: path.swipe }, function () { drawBar(ctx); }, fx);
+      const runs = traces.map(function (one) { return { path: one.path, t: now - one.start, timing: one.timing }; });
+      if (gesture && gesture.path) runs.push({ path: gesture.path, t: gesture.path.swipe - 1, timing: { start: 0, swipe: gesture.path.swipe } });
+      const last = runs.pop();
+      if (last) {
+        TK.anim.scene(ctx, m, last.path, last.t, last.timing, function () { drawBar(ctx); }, fx, runs);
       } else {
         TK.draw(ctx, m, fx);
         drawBar(ctx);
@@ -155,7 +170,7 @@
     }
 
     function busy(now) {
-      if (trace || (gesture && gesture.path)) return true;
+      if (traces.length || (gesture && gesture.path)) return true;
       return taps.some(function (tap) { return now - tap.time < life(tap); });
     }
     function tick() {
@@ -250,9 +265,8 @@
         if (words && words[n]) { on.pick(n); refresh(); }
         return;
       }
-      // Predchozi nepusteny prst se pusti bez napsani; dalsi dotyk ukonci i dobihajici tah.
+      // Predchozi nepusteny prst se pusti bez napsani; dobihajici tahy bezi dal.
       drop();
-      trace = null;
       const tap = push(index, Infinity, charAt(index, shift));
       gesture = { pointer: event.pointerId, tap: tap, index: index, start: tap.time, x: p.x, y: p.y, moves: [{ x: p.x, y: p.y, t: 0 }], path: null };
       timer = setTimeout(held, LONG_MS);
@@ -282,6 +296,7 @@
       const path = TK.anim.livePath(m);
       gesture.moves.forEach(function (one) { path.add(one.x, one.y, one.t); });
       gesture.path = path;
+      leaveLines();
       const mine = gesture.tap;
       taps = taps.filter(function (tap) { return tap !== mine; });
       request();
@@ -349,7 +364,7 @@
         });
         if (!moving || stops.length < 2) { done(); refresh(); return; }
         drop();
-        trace = null;
+        leaveLines();
         shift = false;
         const length = stops[stops.length - 1].d;
         gesture = {

@@ -209,7 +209,7 @@
       if (s.swipe_glow !== false && n) {
         if (s.glow_style === 'neon') ms = Math.max(ms, (n - 1) * 280 + 1000);
         else if (s.glow_style === 'flip') ms = Math.max(ms, n * 110 + 900);
-        else if (s.glow_style === 'turn') ms = Math.max(ms, n * 130 + 1100);
+        else if (s.glow_style === 'turn') ms = Math.max(ms, n * 130 + 1640);
       }
       return Math.min(7000, ms);
     };
@@ -330,12 +330,12 @@
           glow = s.glow_color2 === 'rainbow' ? TK.rainbow(f) : TK.mix(glow, TK.col(s.glow_color2, glow), f);
         }
         if (s.glow_style === 'turn') {
-          // 3D obrat: jedna cela otacka kolem svisle osy (LetterTurn v KeyboardSprings.kt).
+          // 3D obrat: dve cele otacky kolem svisle osy (LetterTurn v KeyboardSprings.kt).
           const age = after - n * 130;
-          if (age < 0 || age >= 1100) return;
-          const q = clamp(age / 760);
-          at(stop.i).turn = 2 * Math.PI * q * q * (3 - 2 * q);
-          at(stop.i).textColor = TK.mix(m.th.text, glow, age <= 760 ? 1 : 1 - (age - 760) / 340);
+          if (age < 0 || age >= 1640) return;
+          const q = clamp(age / 1300);
+          at(stop.i).turn = 4 * Math.PI * q * q * (3 - 2 * q);
+          at(stop.i).textColor = TK.mix(m.th.text, glow, age <= 1300 ? 1 : 1 - (age - 1300) / 340);
           return;
         }
         const target = (rand(stop.i, n, 1) < 0.5 ? 1 : -1) * (90 + rand(stop.i, n, 2) * 90);
@@ -346,9 +346,10 @@
         at(stop.i).rot = deg * Math.PI / 180;
         at(stop.i).textColor = TK.mix(m.th.text, glow, strength);
       });
-    } else if (s.glow_style === 'ghost' && after < FLY_MS + FLY_HOLD + FLY_FADE) {
+    } else if (s.glow_style === 'ghost' && after + (timing && timing.wordSkip || 0) < FLY_MS + FLY_HOLD + FLY_FADE) {
       // Pismena na klavesach zmizi, dokud je slovo nahore.
-      const label = after < FLY_MS + FLY_HOLD ? 0 : (after - FLY_MS - FLY_HOLD) / FLY_FADE;
+      const up = after + (timing && timing.wordSkip || 0);
+      const label = up < FLY_MS + FLY_HOLD ? 0 : (up - FLY_MS - FLY_HOLD) / FLY_FADE;
       stops.forEach(function (stop) { at(stop.i).labelAlpha = label; });
     }
     return fx;
@@ -947,23 +948,54 @@
   }
 
   /** Jeden snimek tahu: klavesnice, radek nahore (`bar`), ocas a efekty; `extra` = dalsi efekty klaves (zkouska psani). */
-  function scene(ctx, m, path, t, timing, bar, extra) {
-    const end = timing ? timing.start + timing.swipe : START + SWIPE;
-    const after = t - end;
-    const drawn = drawnPoints(m, path, t, timing);
-    const fx = effects(m, path, t, timing);
-    if (extra) extra.forEach(function (e, i) { fx.set(i, Object.assign({}, e, fx.get(i))); });
-    TK.draw(ctx, m, fx, drawn && function () { drawnStroke(ctx, m, drawn); });
-    drawRipples(ctx, m, path, t, timing);
-    bar();
-    drawSmoke(ctx, m, path, t, timing);
-    drawDrawnRide(ctx, m, path, t, timing);
-    drawTrail(ctx, m, path, t, timing);
-    drawBurst(ctx, m, path, after, timing);
-    if (m.s.glow_style === 'ghost') drawGhost(ctx, m, path, after);
+  // Stav klavesy ze starsiho a novejsiho tahu: novejsi ma prednost, ale rozjeta animace slova dobehne.
+  function blend(old, e) {
+    if (!e) return old;
+    const out = Object.assign({}, old, e);
+    if ((old.done || 0) > (e.done || 0)) { out.done = old.done; out.doneFill = old.doneFill; out.doneColor = old.doneColor; out.odd = old.odd; }
+    if (old.turn !== undefined) { out.turn = old.turn; out.textColor = old.textColor; }
+    if (old.rot !== undefined) { out.rot = old.rot; out.textColor = old.textColor; }
+    if (old.fill && (!e.fill || old.fill.p * old.fill.a > e.fill.p * e.fill.a)) out.fill = old.fill;
+    if (old.pixels && (!e.pixels || old.pixels.p * old.pixels.a > e.pixels.p * e.pixels.a)) out.pixels = old.pixels;
+    if (old.shift !== undefined || e.shift !== undefined) out.shift = Math.abs(old.shift || 0) > Math.abs(e.shift || 0) ? old.shift : e.shift;
+    return out;
   }
 
-  TK.anim = { buildPath: buildPath, pointAt: pointAt, scene: scene, livePath: livePath, isLetter: isLetter };
+  /**
+   * Jeden snimek tahu. `older` = drivejsi tahy, ktere jeste dobihaji: { path, t, timing } od nejstarsiho.
+   * timing.lineSkip: o kolik driv odjede cara Kresleni, timing.wordSkip: o kolik driv zmizi letici slovo.
+   */
+  function scene(ctx, m, path, t, timing, bar, extra, older) {
+    const runs = (older || []).concat({ path: path, t: t, timing: timing });
+    const lines = [];
+    let fx = new Map();
+    runs.forEach(function (run) {
+      const line = drawnPoints(m, run.path, run.t + (run.timing && run.timing.lineSkip || 0), run.timing);
+      if (line) lines.push(line);
+      const next = effects(m, run.path, run.t, run.timing);
+      fx.forEach(function (e, i) { next.set(i, blend(e, next.get(i))); });
+      fx = next;
+    });
+    if (extra) extra.forEach(function (e, i) { fx.set(i, Object.assign({}, e, fx.get(i))); });
+    TK.draw(ctx, m, fx, lines.length > 0 && function () { lines.forEach(function (line) { drawnStroke(ctx, m, line); }); });
+    runs.forEach(function (run) { drawRipples(ctx, m, run.path, run.t, run.timing); });
+    bar();
+    runs.forEach(function (run) {
+      const time = run.timing, after = run.t - (time ? time.start + time.swipe : START + SWIPE);
+      drawSmoke(ctx, m, run.path, run.t, time);
+      drawDrawnRide(ctx, m, run.path, run.t + (time && time.lineSkip || 0), time);
+      drawTrail(ctx, m, run.path, run.t, time);
+      drawBurst(ctx, m, run.path, after, time);
+      if (m.s.glow_style === 'ghost') drawGhost(ctx, m, run.path, after + (time && time.wordSkip || 0));
+    });
+  }
+
+  // Zacal dalsi tah: stojici cara se hned rozjede pryc. Vraci lineSkip pro tah s casem `t`.
+  function leaveLine(t, swipe) { return Math.max(0, swipe + DRAWN_HOLD - t); }
+  // Doletelo dalsi slovo: predchozi doleti, problikne a zacne mizet. Vraci wordSkip.
+  function leaveWord(after) { return Math.max(0, FLY_MS + FLY_HOLD - Math.max(after, FLY_MS + 130)); }
+
+  TK.anim = { buildPath: buildPath, pointAt: pointAt, scene: scene, livePath: livePath, isLetter: isLetter, leaveLine: leaveLine, leaveWord: leaveWord };
 
   function frame(ctx, m, path, t) {
     scene(ctx, m, path, t, null, function () {

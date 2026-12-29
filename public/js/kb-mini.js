@@ -148,7 +148,7 @@
         // Tvary: promena, vydrz a navrat (TapShape.kt); sousedni klepnuti maji vzdy jiny tvar.
         const t = age - Math.max(420, hold === undefined ? 260 : hold);
         const v = t < 0 ? overshoot(age / 190) : 1 - smooth(t / 380);
-        if (v !== 0) e.shape = { kind: (n % 5 + 5) * 2 % 5, a: v, wide: k0.kind === 'space' };
+        if (v !== 0) e.shape = { kind: (n % 8 + 8) * 3 % 8, a: v, wide: k0.kind === 'space' };
       }
     } else if (effect === 'paint') {
       const stay = 3000 + rnd(n, 3) * 4500;
