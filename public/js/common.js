@@ -1105,6 +1105,23 @@
     dialog.showModal();
   };
 
+  // V showroomu se krizek nejdriv vtoci do sveho stredu, pak se okno zavre.
+  function closeBySpin(dialog, cross) {
+    const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (dialog.id !== 'detail-dialog' || calm || !cross.animate) { dialog.close(); return; }
+    if (cross._spin) return;
+    cross._spin = cross.animate([{ transform: 'none' }, { transform: 'rotate(540deg) scale(0)' }], { duration: 380, easing: 'cubic-bezier(.5, 0, .8, .4)', fill: 'forwards' });
+    // Zavreni jinak (Esc, Smazat) animaci zrusi, at je krizek priste zase cely.
+    const reset = function () {
+      dialog.removeEventListener('close', reset);
+      cross._spin.onfinish = null;
+      cross._spin.cancel();
+      cross._spin = null;
+    };
+    dialog.addEventListener('close', reset);
+    cross._spin.onfinish = function () { dialog.close(); };
+  }
+
   function wireDialogs() {
     document.querySelectorAll('dialog.modal').forEach(function (dialog) {
       dialog.addEventListener('click', function (event) {
@@ -1122,7 +1139,7 @@
       const close = event.target.closest('[data-close]');
       if (close) {
         const dialog = close.closest('dialog');
-        if (dialog) dialog.close();
+        if (dialog) closeBySpin(dialog, close);
       }
     });
 

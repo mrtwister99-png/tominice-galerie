@@ -141,7 +141,7 @@ section { scroll-margin-top: calc(var(--head-h) + 8px); }
 /* textove pole nad klavesnici v barvach vzhledu */
 .stage-field {
   flex: 1 1 auto; min-width: 0; height: 78px; padding: 12px 14px; overflow-y: auto; background: var(--field); color: var(--text); border: 1.5px solid var(--line);
-  border-radius: 18px; font-size: 18px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; cursor: text;
+  border-radius: 18px; font-family: Roboto, "Segoe UI", system-ui, sans-serif; font-size: 18px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; cursor: text;
 }
 .stage-field:focus { outline: none; border-color: var(--accent); }
 .stage-empty { color: var(--dim); }

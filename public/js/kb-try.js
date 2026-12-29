@@ -296,6 +296,7 @@
       const path = TK.anim.livePath(m);
       gesture.moves.forEach(function (one) { path.add(one.x, one.y, one.t); });
       gesture.path = path;
+      TK.anim.joinTail(m, traces, path, gesture.start, performance.now());
       leaveLines();
       const mine = gesture.tap;
       taps = taps.filter(function (tap) { return tap !== mine; });
@@ -371,6 +372,8 @@
           auto: true, tap: null, start: performance.now(), time: 350 + length * 1.5, length: length, stops: stops,
           x: stops[0].x, y: stops[0].y, path: TK.anim.livePath(m), done: done
         };
+        gesture.path.add(stops[0].x, stops[0].y, 0);
+        TK.anim.joinTail(m, traces, gesture.path, gesture.start, gesture.start);
         request();
       },
       /** Zrusi rozjety tah z programu. */

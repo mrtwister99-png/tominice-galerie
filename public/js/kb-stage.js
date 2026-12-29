@@ -198,8 +198,6 @@
     });
 
     canvas.style.setProperty('--kb-ratio', TK.WIDTH / pad.model.L.height);
-    // Pismo vzhledu, kdyz ho mame; jinak systemove.
-    field.style.fontFamily = TK.fontCss(pad.model.s, 400, 16).replace(/^.*?px /, '');
     show();
     if (calm()) { stopDemo = function () {}; pad.setShift(true); }
     else {

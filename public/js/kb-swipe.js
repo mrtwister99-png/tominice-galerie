@@ -2,7 +2,8 @@
 
 /*
  * Ukazka psani tahem. Ocas za prstem, stopa na klavesach, cara "Kresleni" a pohyb klaves
- * se ridi aplikaci: KeyboardTrail.kt, KeyboardDrawKey.kt, KeyboardFrame.kt, KeyboardMotion.kt, TrailMesh.kt, TraceSmoke.kt.
+ * se ridi aplikaci: KeyboardTrail.kt, KeyboardDrawKey.kt, KeyboardFrame.kt, KeyboardMotion.kt, TrailMesh.kt, TraceSmoke.kt,
+ * TailChase.kt, TraceLines.kt, StarWord.kt.
  */
 
 (function () {
@@ -18,6 +19,10 @@
   const TAIL_DELAY = 850, LINE_LENGTH = 293, FIRE_LENGTH = 220, TRAIL_POINTS = 320, FIRE_POINTS = 140;
   const FIRE_OUT = 1150, FIRE_FLICKER = 70, PASSED_FADE = 750, DRAWN_HOLD = 2500, DRAWN_RIDE = 800;
   const FLY_MS = 450, FLY_HOLD = 780, FLY_FADE = 300;
+  const CHASE_MS = 260, CHASE_MIN = 60, CHASE_KEEP = 480;                        // navazani ocasu (TailChase)
+  const LINE_GROW = 150, LINE_HOLD = 420, LINE_OUT = 260;                        // Random linka (LineTime)
+  const STAR_STEP = 95, STAR_IN = 260, STAR_HOLD = 620, STAR_OUT = 340, STAR_MS = 1220, SPARKS = 8;   // All Stars (StarWord)
+  let seeds = 0;
   const FIRE_HOT = [255, 224, 112], FIRE_MID = [255, 122, 0], FIRE_COLD = [179, 32, 10];
 
   function clamp(t) { return Math.min(1, Math.max(0, t)); }
@@ -83,6 +88,9 @@
       const hit = passed.get(i);
       if (hit) hit.last = t;
       else passed.set(i, { first: t, last: t });
+      // Poradi navstivenych pismen i s navraty (Random linka).
+      const visits = passed.visits || (passed.visits = []);
+      if (isLetter(k) && (!visits.length || visits[visits.length - 1].i !== i)) visits.push({ i: i, t: t });
       break;
     }
   }
@@ -173,7 +181,7 @@
    */
   function livePath(m) {
     const data = { key: '0', list: [], passed: new Map() };
-    const path = { cache: data, points: [], stops: [], word: '', length: 0, quiet: false, swipe: 0 };
+    const path = { cache: data, points: [], stops: [], word: '', length: 0, quiet: false, swipe: 0, seed: ++seeds % 997, chase: null };
     let last = null;
     function push(x, y) {
       const p = { x: x, y: y, t: data.list.length * SAMPLE_MS };
@@ -210,6 +218,7 @@
         if (s.glow_style === 'neon') ms = Math.max(ms, (n - 1) * 280 + 1000);
         else if (s.glow_style === 'flip') ms = Math.max(ms, n * 110 + 900);
         else if (s.glow_style === 'turn') ms = Math.max(ms, n * 130 + 1640);
+        else if (s.glow_style === 'stars') ms = Math.max(ms, (n - 1) * STAR_STEP + STAR_MS);
       }
       return Math.min(7000, ms);
     };
@@ -266,6 +275,17 @@
     }
   }
 
+  // Promena klavesy 0 (klavesa) .. 1 (hvezda, s malym presahem) po `t` ms.
+  function starShape(t) {
+    if (t <= 0 || t >= STAR_MS) return 0;
+    if (t >= STAR_IN + STAR_HOLD) {
+      const q = (t - STAR_IN - STAR_HOLD) / STAR_OUT;
+      return 1 - q * q * (3 - 2 * q);
+    }
+    const x = Math.min(1, t / STAR_IN) - 1;
+    return 1 + 2.70158 * x * x * x + 1.70158 * x * x;
+  }
+
   // Stopa na klavesach a efekty po zvednuti prstu (glow_style).
   function effects(m, path, t, timing) {
     const s = m.s, fx = new Map();
@@ -290,7 +310,7 @@
     if (after < 0 || s.swipe_glow === false) return fx;
     const stops = path.stops;
     // Barva a poradi klaves po tahu (swipeGlowCol): duha, nebo dve barvy stridane po pismenech / sloupcich.
-    const byOrder = s.glow_style === 'neon' || s.glow_style === 'flip' || s.glow_style === 'turn';
+    const byOrder = s.glow_style === 'neon' || s.glow_style === 'flip' || s.glow_style === 'turn' || s.glow_style === 'stars';
     stops.forEach(function (stop, n) {
       const k = m.L.keys[stop.i], width = m.W || TK.WIDTH, x = (k.vx + k.vw / 2) / width;
       const odd = (byOrder ? n : Math.floor(x * 10)) % 2 === 1;
@@ -346,6 +366,20 @@
         at(stop.i).rot = deg * Math.PI / 180;
         at(stop.i).textColor = TK.mix(m.th.text, glow, strength);
       });
+    } else if (s.glow_style === 'stars') {
+      const seen = new Set();
+      stops.forEach(function (stop, n) {
+        if (seen.has(stop.i)) return;
+        seen.add(stop.i);
+        const a = starShape(after - n * STAR_STEP);
+        if (a <= 0) return;
+        const e = at(stop.i);
+        e.star = a;
+        e.shape = { kind: 8, a: a };
+        e.sx = e.sy = 1 + 0.32 * a;
+        e.done = Math.min(1, a);
+        e.doneFill = 1;
+      });
     } else if (s.glow_style === 'ghost' && after + (timing && timing.wordSkip || 0) < FLY_MS + FLY_HOLD + FLY_FADE) {
       // Pismena na klavesach zmizi, dokud je slovo nahore.
       const up = after + (timing && timing.wordSkip || 0);
@@ -370,7 +404,7 @@
   // Viditelny kus drahy: od prstu zpet, dokud nejsme starsi nez zpozdeni a delka nepresahne mez.
   function visible(data, tNow, swipe, lag, limit, maxPoints) {
     const list = data.list;
-    let count = Math.min(list.length, Math.floor(Math.min(tNow, swipe) / SAMPLE_MS) + 1);
+    let count = data.whole ? list.length : Math.min(list.length, Math.floor(Math.min(tNow, swipe) / SAMPLE_MS) + 1);
     if (count < 2) return null;
     const tailT = tNow - lag;
     if (list[count - 1].t <= tailT) return null;
@@ -410,16 +444,82 @@
     return n - Math.floor(n);
   }
 
+  /* Navazani ocasu: hlava predchoziho doleti k prstu a jede dal s nim. Draha = stara cara, most a novy tah. */
+
+  function lengthOf(list) {
+    let sum = 0;
+    for (let i = 1; i < list.length; i++) sum += Math.hypot(list[i].x - list[i - 1].x, list[i].y - list[i - 1].y);
+    return sum;
+  }
+
+  // O kolik je hlava pozadu `now` ms od zacatku tahu; 0 = je u prstu.
+  function lagNow(chase, now) {
+    if (!chase) return 0;
+    const q = clamp((now - chase.at) / CHASE_MS);
+    return chase.lag * (1 - q * q * (3 - 2 * q));
+  }
+
+  function tailList(path, list) { return path.chase ? path.chase.points.concat(list) : list; }
+
+  /**
+   * Novy tah `path` prave zacal (uz ma prvni vzorek). `older` = { path, start, timing } predchozich tahu od nejstarsiho,
+   * `start` a `now` jsou cas zacatku noveho tahu a ted. Posledni ocas, ktery jeste dojizdi, se k nemu pripoji.
+   */
+  function joinTail(m, older, path, start, now) {
+    const s = m.s, own = path.cache.list, old = older[older.length - 1];
+    if (!s.swipe_trail || !own.length || !old || old.timing.noTail) return;
+    const list = tailList(old.path, old.path.cache.list), time = now - old.start;
+    if (list.length < 2 || list[list.length - 1].t - (time - TAIL_DELAY * s.trail_length_percent / 100) < CHASE_MIN) return;
+    const burn = s.trail_style === 'fire' ? clamp((time - old.path.swipe) / FIRE_OUT) : 0;
+    if (burn >= 0.9) return;
+    const shift = old.start - start;
+    const points = list.slice(-CHASE_KEEP).map(function (p) { return { x: p.x, y: p.y, t: Math.min(0, p.t + shift) }; });
+    // Most vyjede smerem, kterym stara cara skoncila, a plynule se stoci k prstu.
+    const a = points[points.length - 1], b = own[0], back = points[Math.max(0, points.length - 6)];
+    const far = Math.hypot(b.x - a.x, b.y - a.y), n = Math.min(48, Math.floor(far / 9)), d = Math.hypot(a.x - back.x, a.y - back.y) || 1;
+    const mx = a.x + (a.x - back.x) / d * far * 0.3, my = a.y + (a.y - back.y) / d * far * 0.3, bridge = [a];
+    for (let i = 1; i <= n; i++) {
+      const q = i / (n + 1), o = 1 - q;
+      bridge.push({ x: o * o * a.x + 2 * o * q * mx + q * q * b.x, y: o * o * a.y + 2 * o * q * my + q * q * b.y, t: a.t + (b.t - a.t) * q });
+    }
+    path.chase = {
+      points: points.concat(bridge.slice(1)), at: now - start, burn: burn,
+      lag: lagNow(old.path.chase, time) + lengthOf(bridge.concat(own))
+    };
+    old.timing.noTail = true;
+  }
+
+  // Draha zkracena o `lag` od konce: hlava teprve dohani prst.
+  function cutHead(list, lag) {
+    let i = list.length - 1;
+    while (i > 0) {
+      const a = list[i], b = list[i - 1], seg = Math.hypot(a.x - b.x, a.y - b.y);
+      if (seg >= lag) {
+        const f = seg ? lag / seg : 0;
+        return list.slice(0, i).concat({ x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, t: a.t + (b.t - a.t) * f });
+      }
+      lag -= seg;
+      i--;
+    }
+    return list.slice(0, 1);
+  }
+
   function drawTrail(ctx, m, path, t, timing) {
     const s = m.s;
+    if (timing && timing.noTail) return;
     const begin = timing ? timing.start : START, swipe = timing ? timing.swipe : SWIPE;
     if (!s.swipe_trail || t < begin) return;
     const tNow = t - begin;
-    const data = samplesFor(m, path, swipe);
+    let data = samplesFor(m, path, swipe);
+    const lag = lagNow(path.chase, tNow);
+    if (path.chase) {
+      const whole = tailList(path, data.list);
+      data = { list: lag > 0 ? cutHead(whole, lag) : whole, whole: true };
+    }
     const style = s.trail_style, w = s.trail_width_dp;
     const len = s.trail_length_percent / 100;
     const fire = style === 'fire';
-    const burn = fire ? Math.max(0, tNow - swipe) / FIRE_OUT : 0;
+    const burn = !fire ? 0 : Math.max(Math.max(0, tNow - swipe) / FIRE_OUT, lag > 0 ? path.chase.burn * lag / path.chase.lag : 0);
     if (burn >= 1) return;
     const v = visible(data, tNow, swipe, TAIL_DELAY * len, (fire ? FIRE_LENGTH : LINE_LENGTH) * len, fire ? FIRE_POINTS : TRAIL_POINTS);
     if (!v) return;
@@ -770,6 +870,38 @@
     ctx.restore();
   }
 
+  /* ----------------------------------------------- stopa "Random linka" */
+
+  // Dvojice projetych pismen spoji kratka carka z nahodneho mista na nahodne misto klavesy (TraceLines.kt).
+  function drawLines(ctx, m, path, t, timing) {
+    const s = m.s;
+    if (s.trail_extra !== 'lines') return;
+    const begin = timing ? timing.start : START, swipe = timing ? timing.swipe : SWIPE;
+    const tNow = t - begin, visits = samplesFor(m, path, swipe).passed.visits || [], n = visits.length - 1;
+    if (tNow < 0) return;
+    const seed = path.seed || 0, width = m.W || TK.WIDTH, wide = 1.4 + s.trail_width_dp * 0.55, step = Math.min(60, 700 / Math.max(1, n));
+    const place = function (i, c) { return 0.14 + 0.72 * rand(seed, i, c); };
+    const own = function (value, x) { return value === 'rainbow' ? TK.rainbow(x / width) : TK.col(value, null); };
+    ctx.save();
+    ctx.lineCap = 'round';
+    for (let i = 0; i < n; i++) {
+      const born = tNow - visits[i + 1].t, out = tNow - swipe - LINE_HOLD - i * step;
+      if (born < 0 || out >= LINE_OUT) continue;
+      const a = m.L.keys[visits[i].i], b = m.L.keys[visits[i + 1].i];
+      const x0 = a.vx + a.vw * place(i, 51), y0 = a.y + a.h * place(i, 52);
+      const dx = b.vx + b.vw * place(i, 53) - x0, dy = b.y + b.h * place(i, 54) - y0;
+      const grown = 1 - Math.pow(1 - clamp(born / LINE_GROW), 2), gone = Math.pow(clamp(out / LINE_OUT), 2);
+      const first = own(s.trace_key_color, x0 + dx / 2) || m.th.accent, other = own(s.trace_key_color2, x0 + dx / 2);
+      const color = !other ? first : s.color2_swipe === 'grad' ? TK.mix(first, other, rand(seed, i, 55)) : i % 2 ? other : first;
+      [[2.4, 70 / 255], [1, 1]].forEach(function (pen) {
+        ctx.lineWidth = wide * pen[0];
+        ctx.strokeStyle = TK.css(color, pen[1]);
+        line(ctx, x0 + dx * gone, y0 + dy * gone, x0 + dx * grown, y0 + dy * grown);
+      });
+    }
+    ctx.restore();
+  }
+
   /* ----------------------------------------------------- cara "Kresleni" */
 
   function drawnStroke(ctx, m, points) {
@@ -892,10 +1024,33 @@
     ctx.restore();
   }
 
+  // All Stars: kolem kazde hvezdy obleti kus klavesy par malych hvezdicek, vzdaluji se a hasnou.
+  function drawSparks(ctx, m, path, after) {
+    const s = m.s, width = m.W || TK.WIDTH;
+    if (s.glow_style !== 'stars' || s.swipe_glow === false || after < 0) return;
+    path.stops.forEach(function (stop, n) {
+      const t = after - n * STAR_STEP;
+      if (t <= 0 || t >= STAR_MS) return;
+      const k = m.L.keys[stop.i], cx = k.vx + k.vw / 2, cy = k.y + k.h / 2, size = Math.min(k.vw, k.h) / 2, seed = (path.seed || 0) + n * 31;
+      const second = s.color2_done !== 'grad' && n % 2 ? TK.col(s.glow_color2, null) : null;
+      const base = s.glow_color === 'rainbow' ? TK.rainbow(n / Math.max(1, path.stops.length - 1)) : second || TK.col(s.glow_color, m.th.accent);
+      for (let i = 0; i < SPARKS; i++) {
+        const q = (t - 90 - i * 22) / (900 - SPARKS * 22);
+        if (q <= 0 || q >= 1) continue;
+        const turn = i % 2 ? -1 : 1, angle = 2 * Math.PI * (i + rand(seed, i, 41)) / SPARKS + turn * 1.1 * q;
+        const far = size * (0.9 + (0.8 + 0.7 * rand(seed, i, 42)) * (1 - (1 - q) * (1 - q)));
+        const big = size * (0.16 + 0.14 * rand(seed, i, 43)) * Math.min(1, q * 6) * (1 - q * q * 0.6);
+        ctx.fillStyle = TK.css(TK.mix(base, [255, 255, 255], 0.25 + 0.55 * rand(seed, i, 44)), Math.min(1, 2.2 * (1 - q)));
+        TK.star(ctx, cx + far * Math.cos(angle), cy + far * Math.sin(angle), big, turn * 3.49 * q);
+        ctx.fill();
+      }
+    });
+  }
+
   // Vlnka na klavese, pres kterou prst prave projel (startRipple, 450 ms).
   function drawRipples(ctx, m, path, t, timing) {
     const s = m.s;
-    if (s.trail_extra === 'off' || s.trail_extra === 'draw' || s.trail_extra === 'smoke') return;
+    if (s.trail_extra === 'off' || s.trail_extra === 'draw' || s.trail_extra === 'smoke' || s.trail_extra === 'lines') return;
     const begin = timing ? timing.start : START, swipe = timing ? timing.swipe : SWIPE;
     const tNow = t - begin;
     if (tNow < 0) return;
@@ -953,6 +1108,7 @@
     if (!e) return old;
     const out = Object.assign({}, old, e);
     if ((old.done || 0) > (e.done || 0)) { out.done = old.done; out.doneFill = old.doneFill; out.doneColor = old.doneColor; out.odd = old.odd; }
+    if (old.star && old.star > (e.star || 0)) { out.star = old.star; out.shape = old.shape; out.sx = old.sx; out.sy = old.sy; }
     if (old.turn !== undefined) { out.turn = old.turn; out.textColor = old.textColor; }
     if (old.rot !== undefined) { out.rot = old.rot; out.textColor = old.textColor; }
     if (old.fill && (!e.fill || old.fill.p * old.fill.a > e.fill.p * e.fill.a)) out.fill = old.fill;
@@ -982,6 +1138,8 @@
     bar();
     runs.forEach(function (run) {
       const time = run.timing, after = run.t - (time ? time.start + time.swipe : START + SWIPE);
+      drawSparks(ctx, m, run.path, after);
+      drawLines(ctx, m, run.path, run.t, time);
       drawSmoke(ctx, m, run.path, run.t, time);
       drawDrawnRide(ctx, m, run.path, run.t + (time && time.lineSkip || 0), time);
       drawTrail(ctx, m, run.path, run.t, time);
@@ -995,7 +1153,7 @@
   // Doletelo dalsi slovo: predchozi doleti, problikne a zacne mizet. Vraci wordSkip.
   function leaveWord(after) { return Math.max(0, FLY_MS + FLY_HOLD - Math.max(after, FLY_MS + 130)); }
 
-  TK.anim = { buildPath: buildPath, pointAt: pointAt, scene: scene, livePath: livePath, isLetter: isLetter, leaveLine: leaveLine, leaveWord: leaveWord };
+  TK.anim = { buildPath: buildPath, pointAt: pointAt, scene: scene, livePath: livePath, isLetter: isLetter, joinTail: joinTail, leaveLine: leaveLine, leaveWord: leaveWord };
 
   function frame(ctx, m, path, t) {
     scene(ctx, m, path, t, null, function () {

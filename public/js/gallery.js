@@ -437,8 +437,8 @@
   /* ----------------------------------------------------------- showroom */
 
   const TRAILS = { line: 'Čára', dashed: 'Čárkovaná', fire: 'Oheň', pixel: 'Pixelová', wavy: 'Vlnitá', neon: 'Neonový', ribbon: 'Stuha', bolt: 'Blesk' };
-  const TRACES = { off: 'bez stopy', none: 'Klasická', press: 'Zamáčknutí', wave: 'Vlna', domino: 'Domino', draw: 'Kreslení', smoke: 'Kouř' };
-  const ANIMS = { neon: 'Neon', paint: 'Výplň', ghost: 'Text', flip: 'Otočení písmen', pixel: 'Pixelious', turn: '3D obrat' };
+  const TRACES = { off: 'bez stopy', none: 'Klasická', press: 'Zamáčknutí', wave: 'Vlna', domino: 'Domino', draw: 'Kreslení', smoke: 'Kouř', lines: 'Random linka' };
+  const ANIMS = { neon: 'Neon', paint: 'Výplň', ghost: 'Text', flip: 'Otočení písmen', pixel: 'Pixelious', turn: '3D obrat', stars: 'All Stars' };
   let stage = null;   // klavesnice k psani v showroomu
 
   function element(tag, className, text) {

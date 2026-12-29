@@ -3,13 +3,13 @@
 Webová galerie vzhledů offline klávesnice Tomovnice pro Android.
 
 - Náhledy se kreslí přímo ze sdílecího kódu `NICE1-…` (starší `TOMO1-…` a `FAZT1-…` se berou taky) (barvy, písma, obrysy, nápovědy).
-- Ukázka psaní tahem se stopou a efektem po tahu podle daného vzhledu. Jde o přiblížení, ne o přesnou kopii aplikace.
+- Ukázka psaní tahem se stopou a efektem po tahu podle daného vzhledu. Jde o přiblížení, ne o přesnou kopii aplikace. Umí i stopu Random linka, úspěšné slovo All Stars a navázání ocasu na další tah.
 - Připravené styly: Black&white, No way!, We cute, Go for it!, Night, Easy.
 - Účet bez e-mailu, hvězdičky, vlastní příspěvky, veřejné profily autorů.
 - Vlastní písmo: autor uvede název a `https://` odkaz (soubor se nenahrává) a může přiložit snímek klávesnice. Za licenci odpovídá autor příspěvku, viz [pravidla](public/pravidla.html) (`/pravidla`). Každý může klávesnici nahlásit; správce (`GALLERY_ADMINS`) nahlášené vidí v profilu a smí je smazat.
 - **Design dne** nahoře: velká klávesnice, na které se rovnou píše. Každý den je to další z nejlepších.
 - **Živá zeď**: klávesnice na kartách píšou samy; velikost dlaždice určuje počet zkopírování.
-- **Showroom** (tlačítko Zkus nebo klepnutí na kartu): textové pole v barvách vzhledu a pod ním klávesnice. Funguje ťukání, tah, podržení (háčky a čárky), velká písmena, znaky pod ?123, návrhy slov i klávesnice počítače. Slova z tahu hledá jednoduché porovnání tvaru, není to dekodér z aplikace.
+- **Showroom** (tlačítko Zkus nebo klepnutí na kartu): textové pole v barvách vzhledu (text je vždy systémovým písmem) a pod ním klávesnice. Funguje ťukání, tah, podržení (háčky a čárky), velká písmena, znaky pod ?123, návrhy slov i klávesnice počítače. Slova z tahu hledá jednoduché porovnání tvaru, není to dekodér z aplikace.
 - Barvy stránky se přelévají do barev vybraného designu.
 - Fotku ke klávesnici prohlížeč sám zmenší a převede na JPG, takže zmizí i údaj o poloze.
 - Tlačítko **Použít** na Androidu otevře Tomovnici (`intent://k/KÓD`), kde se vybere profil k nahrazení; jinde kód zkopíruje. V prohlížeči postaveném na WebView se stránka neopouští: kód se zkopíruje, aplikace se zkusí otevřít ve skrytém rámu a když se to nepovede, ukáže se rada.

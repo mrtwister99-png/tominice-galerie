@@ -388,10 +388,21 @@
       }
       out.push(list);
     }
+    // Hvezda (8): deset vrcholu na nejblizsich bodech, mezi nimi rovne hrany. Jen pro uspesne slovo All Stars.
+    const star = [], corner = function (n) { return Math.floor((n * 72 + 5) / 10); };
+    for (let i = 0; i < 72; i++) {
+      const at = (i + 18) % 72;
+      let n = 0;
+      while (n < 9 && corner(n + 1) <= at) n++;
+      const f = (at - corner(n)) / (corner(n + 1) - corner(n)), a = Math.PI * n / 5, b = Math.PI * (n + 1) / 5;
+      const ra = (n % 2 ? 0.64 : 1.25) * (1 - f), rb = (n % 2 ? 1.25 : 0.64) * f;
+      star.push([ra * Math.sin(a) + rb * Math.sin(b), -ra * Math.cos(a) - rb * Math.cos(b)]);
+    }
+    out.push(star);
     return out;
   })();
 
-  // Klavesa x, y, w, h promenena do tvaru; shape = { kind: 0..7, a: 0..1, wide: mezernik }.
+  // Klavesa x, y, w, h promenena do tvaru; shape = { kind: 0..8, a: 0..1, wide: mezernik }.
   function shapePath(ctx, x, y, w, h, radius, shape) {
     const hw = w / 2, hh = h / 2, cx = x + hw, cy = y + hh;
     if (hw <= 0 || hh <= 0) return;
@@ -480,7 +491,7 @@
     const passOdd = !swipeGrad && (e.passSeq || 0) % 2 === 1;
     const tapOdd = s.color2_tap === 'next' && (e.seq || 0) % 2 === 1;
     function pick(first, other, odd) { return odd && other ? second(other) : first; }
-    const drawing = s.trail_extra === 'draw' || s.trail_extra === 'smoke';
+    const drawing = s.trail_extra === 'draw' || s.trail_extra === 'smoke' || s.trail_extra === 'lines';
     if (trace > 0 && !drawing) {
       const own = col(s.trace_key_color, s.trace_key_color2 ? mix(th.key, th.accent, 0.55) : null);
       const other = own && swipeGrad ? s.trace_key_color2 : '';
@@ -679,7 +690,12 @@
     }
     L.keys.forEach(function (k, i) {
       const e = (fx && fx.get(i)) || NONE;
-      drawKey(ctx, m, k, e, overlay);
+      if (!e.star) drawKey(ctx, m, k, e, overlay);
+    });
+    // Hvezdy presahuji sve klavesy, proto az po ostatnich.
+    if (fx) L.keys.forEach(function (k, i) {
+      const e = fx.get(i);
+      if (e && e.star) drawKey(ctx, m, k, e, overlay);
     });
     if (s.key_hints) {
       L.keys.forEach(function (k, i) {
@@ -712,6 +728,13 @@
 
   TK.css = css;
   TK.shapePath = shapePath;
+  /** Mala hvezdicka kolem (x, y) o velikosti `size`, natocena o `turn`. */
+  TK.star = function (ctx, x, y, size, turn) {
+    const c = Math.cos(turn) * size, s = Math.sin(turn) * size;
+    ctx.beginPath();
+    SHAPES[8].forEach(function (p) { ctx.lineTo(x + p[0] * c - p[1] * s, y + p[0] * s + p[1] * c); });
+    ctx.closePath();
+  };
   TK.mix = mix;
   TK.luminance = lum;
   TK.contrast = contrast;
