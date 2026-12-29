@@ -2,7 +2,7 @@
 
 /*
  * Ukazka psani tahem. Ocas za prstem, stopa na klavesach, cara "Kresleni" a pohyb klaves
- * se ridi aplikaci: KeyboardTrail.kt, KeyboardDrawKey.kt, KeyboardFrame.kt, KeyboardMotion.kt.
+ * se ridi aplikaci: KeyboardTrail.kt, KeyboardDrawKey.kt, KeyboardFrame.kt, KeyboardMotion.kt, TrailMesh.kt, TraceSmoke.kt.
  */
 
 (function () {
@@ -209,6 +209,7 @@
       if (s.swipe_glow !== false && n) {
         if (s.glow_style === 'neon') ms = Math.max(ms, (n - 1) * 280 + 1000);
         else if (s.glow_style === 'flip') ms = Math.max(ms, n * 110 + 900);
+        else if (s.glow_style === 'turn') ms = Math.max(ms, n * 130 + 1100);
       }
       return Math.min(7000, ms);
     };
@@ -289,7 +290,7 @@
     if (after < 0 || s.swipe_glow === false) return fx;
     const stops = path.stops;
     // Barva a poradi klaves po tahu (swipeGlowCol): duha, nebo dve barvy stridane po pismenech / sloupcich.
-    const byOrder = s.glow_style === 'neon' || s.glow_style === 'flip';
+    const byOrder = s.glow_style === 'neon' || s.glow_style === 'flip' || s.glow_style === 'turn';
     stops.forEach(function (stop, n) {
       const k = m.L.keys[stop.i], width = m.W || TK.WIDTH, x = (k.vx + k.vw / 2) / width;
       const odd = (byOrder ? n : Math.floor(x * 10)) % 2 === 1;
@@ -321,12 +322,21 @@
         if (pixel) at(stop.i).pixels = { p: p, a: a, cols: [3, 4, 6, 8][n % 4], key: stop.i, t: after / (fillIn + fillHold + 300) };
         else at(stop.i).fill = { p: p, a: a, side: (stop.i * 7 + 1) % 4 };
       });
-    } else if (s.glow_style === 'flip') {
+    } else if (s.glow_style === 'flip' || s.glow_style === 'turn') {
       stops.forEach(function (stop, n) {
         const f = n / Math.max(1, stops.length - 1);
         let glow = at(stop.i).doneColor || TK.col(s.glow_color, m.th.accent);
         if (s.color2_done === 'grad' && s.glow_color !== 'rainbow' && s.glow_color2) {
           glow = s.glow_color2 === 'rainbow' ? TK.rainbow(f) : TK.mix(glow, TK.col(s.glow_color2, glow), f);
+        }
+        if (s.glow_style === 'turn') {
+          // 3D obrat: jedna cela otacka kolem svisle osy (LetterTurn v KeyboardSprings.kt).
+          const age = after - n * 130;
+          if (age < 0 || age >= 1100) return;
+          const q = clamp(age / 760);
+          at(stop.i).turn = 2 * Math.PI * q * q * (3 - 2 * q);
+          at(stop.i).textColor = TK.mix(m.th.text, glow, age <= 760 ? 1 : 1 - (age - 760) / 340);
+          return;
         }
         const target = (rand(stop.i, n, 1) < 0.5 ? 1 : -1) * (90 + rand(stop.i, n, 2) * 90);
         const up = Math.abs(target) / 10 * 30, dt = after - n * 110;
@@ -440,6 +450,12 @@
       }
     } else if (style === 'wavy') {
       drawWavy(ctx, m, v, color);
+    } else if (style === 'neon') {
+      drawNeon(ctx, m, v, color, tNow);
+    } else if (style === 'ribbon') {
+      drawRibbon(ctx, m, v, color, tNow);
+    } else if (style === 'bolt') {
+      drawBolt(ctx, m, v, color, tNow);
     } else if (fire) {
       drawFire(ctx, m, v, tNow, burn);
     } else {
@@ -505,6 +521,153 @@
     dot(ctx, px, py, (7 + w * 0.8) * 2 / 3);
   }
 
+  // Viditelny ocas po stejnych krocich od konce k prstu (TrailMesh.kt); before = draha pred nim.
+  function evenly(v, wanted) {
+    const src = [v.tail].concat(v.list.slice(v.first + 1, v.count));
+    let before = 0, total = 0;
+    for (let i = 1; i <= v.first; i++) before += Math.hypot(v.list[i].x - v.list[i - 1].x, v.list[i].y - v.list[i - 1].y);
+    before -= Math.hypot(v.list[v.first].x - v.tail.x, v.list[v.first].y - v.tail.y);
+    for (let i = 1; i < src.length; i++) total += Math.hypot(src[i].x - src[i - 1].x, src[i].y - src[i - 1].y);
+    if (total < wanted) return null;
+    const parts = Math.min(164, Math.floor(total / wanted)), step = total / parts;
+    const out = [{ x: src[0].x, y: src[0].y }];
+    let done = 0;
+    for (let i = 1; i < src.length; i++) {
+      const a = src[i - 1], b = src[i], seg = Math.hypot(b.x - a.x, b.y - a.y);
+      while (seg > 0 && out.length < parts && out.length * step <= done + seg) {
+        const q = (out.length * step - done) / seg;
+        out.push({ x: a.x + (b.x - a.x) * q, y: a.y + (b.y - a.y) * q });
+      }
+      done += seg;
+    }
+    out.push({ x: src[src.length - 1].x, y: src[src.length - 1].y });
+    return { p: out, step: step, before: before };
+  }
+
+  function smoothen(p) {
+    for (let round = 0; round < 2; round++) {
+      let bx = p[0].x, by = p[0].y;
+      for (let i = 1; i < p.length - 1; i++) {
+        const x = p[i].x, y = p[i].y;
+        p[i].x = (bx + 2 * x + p[i + 1].x) / 4;
+        p[i].y = (by + 2 * y + p[i + 1].y) / 4;
+        bx = x;
+        by = y;
+      }
+    }
+  }
+
+  function normals(p) {
+    for (let i = 0; i < p.length; i++) {
+      const a = p[Math.max(0, i - 1)], b = p[Math.min(p.length - 1, i + 1)];
+      const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy);
+      p[i].nx = len ? -dy / len : i ? p[i - 1].nx : 0;
+      p[i].ny = len ? dx / len : i ? p[i - 1].ny : 1;
+    }
+  }
+
+  // Zarici pas: vrstvy od siroke slabe zare po bile jadro, ke konci se zuzuje.
+  function glowBand(ctx, p, half, color, power, core) {
+    const last = p.length - 1, head = p[last];
+    const layers = [[1, 0.1, 0], [0.78, 0.12, 0], [0.58, 0.18, 0], [0.4, 0.45, 0], [core * 1.7, 0.9, 0.35], [core, 1, 0.9]];
+    layers.forEach(function (layer) {
+      const g = ctx.createLinearGradient(p[0].x, p[0].y, head.x + 0.01, head.y);
+      for (let j = 0; j <= 6; j++) {
+        const at = p[Math.round(last * j / 6)];
+        g.addColorStop(j / 6, TK.css(TK.mix(color(j / 6, at.x), [255, 255, 255], layer[2]), layer[1] * power));
+      }
+      const w = half * layer[0];
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      p.forEach(function (q, i) { const o = w * Math.min(1, 0.05 + 0.95 * i / last); ctx.lineTo(q.x + q.nx * o, q.y + q.ny * o); });
+      const angle = Math.atan2(head.ny, head.nx);
+      ctx.arc(head.x, head.y, w, angle, angle + Math.PI, true);
+      for (let i = last; i >= 0; i--) { const o = w * Math.min(1, 0.05 + 0.95 * i / last); ctx.lineTo(p[i].x - p[i].nx * o, p[i].y - p[i].ny * o); }
+      ctx.closePath();
+      ctx.fill();
+    });
+  }
+
+  function drawNeon(ctx, m, v, color, now) {
+    const e = evenly(v, 4);
+    if (!e) return;
+    smoothen(e.p);
+    normals(e.p);
+    glowBand(ctx, e.p, 7 + m.s.trail_width_dp * 1.7, color, 0.94 + 0.06 * Math.sin(now / 700 * 2 * Math.PI), 0.16);
+  }
+
+  // Stuha vlaje kolem drahy a preklapi se: stridave svetly lic a tmavsi rub.
+  function drawRibbon(ctx, m, v, color, now) {
+    const e = evenly(v, 4), w = m.s.trail_width_dp;
+    if (!e) return;
+    const p = e.p, last = p.length - 1, drift = (now % 2400) / 2400 * 2 * Math.PI;
+    const phase = function (i) { return (e.before + i * e.step) / 85 * 2 * Math.PI - drift; };
+    smoothen(p);
+    normals(p);
+    p.forEach(function (q, i) {
+      const off = Math.sin(phase(i) * 0.5 + 0.7) * (2 + w * 0.5) * Math.min(1, (last - i) * e.step / 30) * Math.min(1, i / last * 3);
+      q.x += q.nx * off;
+      q.y += q.ny * off;
+    });
+    normals(p);
+    const wide = p.map(function (q, i) { return (3 + w * 1.5) * (0.16 + 0.84 * Math.abs(Math.cos(phase(i)))) * Math.min(1, 0.15 + i / last * 2); });
+    ctx.lineWidth = 0.7;
+    ctx.lineJoin = 'round';
+    for (let i = 1; i <= last; i++) {
+      const a = p[i - 1], b = p[i], ha = wide[i - 1], hb = wide[i], f = i / last, front = Math.cos(phase(i)) >= 0;
+      const base = color(f, b.x);
+      ctx.fillStyle = ctx.strokeStyle = TK.css(front ? TK.mix(base, [255, 255, 255], 0.12) : TK.mix(base, [0, 0, 0], 0.38), Math.min(1, f * 3));
+      ctx.beginPath();
+      ctx.moveTo(a.x + a.nx * ha, a.y + a.ny * ha);
+      ctx.lineTo(b.x + b.nx * hb, b.y + b.ny * hb);
+      ctx.lineTo(b.x - b.nx * hb, b.y - b.ny * hb);
+      ctx.lineTo(a.x - a.nx * ha, a.y - a.ny * ha);
+      ctx.closePath();
+      ctx.fill();
+      if (f * 3 >= 1) ctx.stroke();
+    }
+    // Leskly pruh prejizdi napric podle natoceni.
+    ctx.lineCap = 'butt';
+    for (let i = 1; i <= last; i++) {
+      const oa = Math.sin(phase(i - 1)) * 0.75 * wide[i - 1], ob = Math.sin(phase(i)) * 0.75 * wide[i];
+      ctx.strokeStyle = TK.css([255, 255, 255], (Math.cos(phase(i)) >= 0 ? 0.4 : 0.14) * Math.min(1, i / last * 3));
+      ctx.lineWidth = Math.max(0.6, wide[i] * 0.35);
+      line(ctx, p[i - 1].x + p[i - 1].nx * oa, p[i - 1].y + p[i - 1].ny * oa, p[i].x + p[i].nx * ob, p[i].y + p[i].ny * ob);
+    }
+  }
+
+  // Blesk: lomena draha, ktera se kazdych 80 ms zlomi jinak, s par vetvemi do stran.
+  function drawBolt(ctx, m, v, color, now) {
+    const e = evenly(v, 11), w = m.s.trail_width_dp;
+    if (!e) return;
+    const p = e.p, last = p.length - 1, bucket = Math.floor(now / 80), half = 6 + w * 1.4;
+    normals(p);
+    for (let i = 1; i < last; i++) {
+      const off = (rand(bucket, i, 31) - 0.5) * 2 * (3.5 + w * 0.55);
+      p[i].x += p[i].nx * off;
+      p[i].y += p[i].ny * off;
+    }
+    const power = 0.78 + 0.22 * rand(bucket, 0, 32);
+    for (let j = 0; j < Math.min(4, Math.floor(p.length / 5)); j++) {
+      const i = 1 + Math.floor(rand(bucket, j, 33) * (last - 1)), q = p[i], f = i / last;
+      const side = rand(bucket, j, 34) < 0.5 ? -1 : 1, len = 9 + 13 * rand(bucket, j, 35), a = Math.min(1, f * 2) * power;
+      const x1 = q.x + (q.nx * side * 0.8 - q.ny * 0.45) * len, y1 = q.y + (q.ny * side * 0.8 + q.nx * 0.45) * len;
+      const x2 = x1 + (q.nx * side * 0.35 - q.ny * 0.8) * len * 0.7, y2 = y1 + (q.ny * side * 0.35 + q.nx * 0.8) * len * 0.7;
+      const base = color(f, q.x);
+      [[0.45, base, 0.24], [0.13, TK.mix(base, [255, 255, 255], 0.55), 0.9]].forEach(function (pen) {
+        ctx.lineWidth = half * pen[0];
+        ctx.strokeStyle = TK.css(pen[1], pen[2] * a);
+        ctx.beginPath();
+        ctx.moveTo(q.x, q.y);
+        ctx.lineTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+      });
+    }
+    normals(p);
+    glowBand(ctx, p, half, color, power, 0.11);
+  }
+
   function drawFire(ctx, m, v, now, burn) {
     const dn = m.s.trail_width_dp / 4;
     const list = v.list;
@@ -543,6 +706,67 @@
       const sx = (rand(bucket, j, 12) - 0.5) * 10 * dn;
       dot(ctx, px + sx, py - h, (1.6 + 1.6 * rand(bucket, j, 13)) * dn * life);
     }
+  }
+
+  /* ------------------------------------------------------- stopa "Kour" */
+
+  // Chomac koure jedne barvy (tri podoby); drzi se jen par barev, duha by jinak rostla.
+  const puffs = new Map();
+  function puff(color, kind) {
+    const key = TK.hex(color) + kind;
+    if (puffs.has(key)) return puffs.get(key);
+    if (puffs.size > 90) puffs.clear();
+    const c = document.createElement('canvas');
+    c.width = c.height = 96;
+    const g2 = c.getContext('2d');
+    for (let i = 0; i < 16; i++) {
+      const r = 96 * (0.13 + 0.13 * rand(kind, i, 21)), far = (48 - r) * rand(kind, i, 22), turn = 6.2832 * rand(kind, i, 23);
+      const x = 48 + far * Math.sin(turn), y = 48 + far * Math.cos(turn);
+      const g = g2.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, TK.css(color, 0.47));
+      g.addColorStop(1, TK.css(color, 0));
+      g2.fillStyle = g;
+      g2.fillRect(0, 0, 96, 96);
+    }
+    puffs.set(key, c);
+    return c;
+  }
+
+  // Projete klavesy se zahali kourem, ten stoupa a rozplyne se (TraceSmoke.kt).
+  function drawSmoke(ctx, m, path, t, timing) {
+    const s = m.s;
+    if (s.trail_extra !== 'smoke') return;
+    const begin = timing ? timing.start : START, swipe = timing ? timing.swipe : SWIPE;
+    const tNow = t - begin;
+    if (tNow < 0) return;
+    const gray = TK.mix(m.th.text, m.th.bg, 0.3), grad = s.color2_swipe === 'grad';
+    let seq = 0;
+    ctx.save();
+    samplesFor(m, path, swipe).passed.forEach(function (hit, n) {
+      const order = seq++, age = tNow - hit.first;
+      if (age <= 0 || age >= 1780) return;
+      const k = m.L.keys[n], cx = k.vx + k.vw / 2, cy = k.y + k.h / 2;
+      const size = Math.min(k.vw, k.h) * 0.75, rise = k.h * 1.35, seed = n * 13 + 5;
+      const first = s.trace_key_color === 'rainbow' ? TK.rainbow(cx / (m.W || TK.WIDTH)) : TK.col(s.trace_key_color, gray);
+      const other = TK.col(s.trace_key_color2, null);
+      for (let i = 0; i < 9; i++) {
+        const born = i < 3 ? i * 40 : (i - 2) * 80;
+        const q = (age - born) / (1300 * (1 - 0.33 * rand(seed, i, 1)));
+        if (q <= 0 || q >= 1) continue;
+        const f = (q - 0.14) / 0.86, a = q < 0.14 ? q / 0.14 : (1 - f) * (1 - f) * (1 + 0.6 * f);
+        const x = cx + (rand(seed, i, 2) - 0.5) * size * 0.9 + Math.sin(q * 5 + i * 1.7) * size * 0.22 * q;
+        const y = cy + (rand(seed, i, 3) - 0.35) * size * 0.6 - q * q * (0.55 + 0.45 * q) * rise * (0.75 + 0.5 * rand(seed, i, 4));
+        const r = size * (0.5 + 0.75 * q) * (0.8 + 0.4 * rand(seed, i, 5));
+        const color = other && (grad ? i % 2 : order % 2) ? other : first;
+        ctx.save();
+        ctx.globalAlpha = 0.62 * a;
+        ctx.translate(x, y);
+        ctx.rotate(6.2832 * rand(seed, i, 7) + 1.2 * q * (i % 2 ? -1 : 1));
+        ctx.drawImage(puff(TK.mix(color, [255, 255, 255], i % 3 * 0.12), i % 3), -r, -r, r * 2, r * 2);
+        ctx.restore();
+      }
+    });
+    ctx.restore();
   }
 
   /* ----------------------------------------------------- cara "Kresleni" */
@@ -670,7 +894,7 @@
   // Vlnka na klavese, pres kterou prst prave projel (startRipple, 450 ms).
   function drawRipples(ctx, m, path, t, timing) {
     const s = m.s;
-    if (s.trail_extra === 'off' || s.trail_extra === 'draw') return;
+    if (s.trail_extra === 'off' || s.trail_extra === 'draw' || s.trail_extra === 'smoke') return;
     const begin = timing ? timing.start : START, swipe = timing ? timing.swipe : SWIPE;
     const tNow = t - begin;
     if (tNow < 0) return;
@@ -732,6 +956,7 @@
     TK.draw(ctx, m, fx, drawn && function () { drawnStroke(ctx, m, drawn); });
     drawRipples(ctx, m, path, t, timing);
     bar();
+    drawSmoke(ctx, m, path, t, timing);
     drawDrawnRide(ctx, m, path, t, timing);
     drawTrail(ctx, m, path, t, timing);
     drawBurst(ctx, m, path, after, timing);

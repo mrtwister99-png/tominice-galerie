@@ -363,6 +363,50 @@
     ctx.fillRect(x, y, w, h);
   }
 
+  // Tvary efektu po klepnuti (TapShape.kt): 72 bodu kolem nuly, velikost priblizne 1.
+  const SHAPES = (function () {
+    const out = [], turn = Math.PI * 2;
+    function polygon(a, sides) {
+      const part = turn / sides;
+      const x = (((a + Math.PI / 2) % part) + part) % part;
+      return Math.cos(part / 2) / Math.cos(x - part / 2);
+    }
+    for (let kind = 0; kind < 5; kind++) {
+      const list = [];
+      for (let i = 0; i < 72; i++) {
+        const a = turn * i / 72, c = Math.cos(a), s = Math.sin(a);
+        const r = kind === 0 ? 1.25 * polygon(a, 3) : kind === 1 ? 1 : kind === 2 ? 0.92 / Math.max(Math.abs(c), Math.abs(s)) :
+          kind === 3 ? 1.1 * polygon(a, 6) : Math.min(1.2 / Math.max(Math.abs(c), 0.001), 0.69 / Math.max(Math.abs(s), 0.001));
+        list.push([r * c, r * s + (kind === 0 ? 0.2 : 0)]);
+      }
+      out.push(list);
+    }
+    return out;
+  })();
+
+  // Klavesa x, y, w, h promenena do tvaru; shape = { kind: 0..4, a: 0..1, wide: mezernik }.
+  function shapePath(ctx, x, y, w, h, radius, shape) {
+    const hw = w / 2, hh = h / 2, cx = x + hw, cy = y + hh;
+    if (hw <= 0 || hh <= 0) return;
+    const r = Math.max(0, Math.min(radius, hw, hh));
+    const ry = Math.min(hh * 0.95, shape.wide ? hh : hw * 1.12), rx = shape.wide ? hw * 0.8 : ry;
+    const to = SHAPES[shape.kind], square = SHAPES[2];
+    ctx.beginPath();
+    for (let i = 0; i < 72; i++) {
+      let px = square[i][0] / 0.92 * hw, py = square[i][1] / 0.92 * hh;
+      if (r > 0 && Math.abs(px) > hw - r && Math.abs(py) > hh - r) {
+        const dx = Math.abs(px) - hw + r, dy = Math.abs(py) - hh + r, d = Math.max(Math.hypot(dx, dy), 0.0001);
+        px = (px < 0 ? -1 : 1) * (hw - r + dx / d * r);
+        py = (py < 0 ? -1 : 1) * (hh - r + dy / d * r);
+      }
+      px += (to[i][0] * rx - px) * shape.a;
+      py += (to[i][1] * ry - py) * shape.a;
+      if (i) ctx.lineTo(cx + px, cy + py);
+      else ctx.moveTo(cx + px, cy + py);
+    }
+    ctx.closePath();
+  }
+
   // `overlay` kresli pres plochu klavesy, ale pod znak (cara "Kresleni").
   function drawKey(ctx, base_, k, e, overlay) {
     const m = local(base_, k.vx + k.vw / 2);
@@ -374,6 +418,8 @@
     const hh = Math.max(0.01, (k.h / 2 - L.padY) * scale);
     const r = s.key_radius_dp;
     const isChar = k.kind === 'char';
+    // Efekt Tvary: misto zaobleneho obdelniku se kresli promenena klavesa.
+    const plate = e.shape ? function (c, x, y, w, h, radius) { shapePath(c, x, y, w, h, radius, e.shape); } : roundRect;
     const special = !isChar && k.kind !== 'space';
     const digitOwn = k.digit && (s.digit_key_color || s.digit_key_color2);
     const restNext = s.color2_rest === 'next';
@@ -385,12 +431,13 @@
     const area = { x: cx - hw, y: cy - hh, w: hw * 2, h: hh * 2, r: Math.max(0, Math.min(r, hw, hh)), filled: filled };
 
     if (lift !== 0) {
-      roundRect(ctx, cx - hw, cy - hh, hw * 2, hh * 2, r);
+      plate(ctx, cx - hw, cy - hh, hw * 2, hh * 2, r);
       ctx.fillStyle = css(th.keyShadow, 0.6);
       ctx.fill();
     }
     ctx.save();
     ctx.translate(0, lift);
+    if (e.sx !== undefined) { ctx.translate(cx, cy); ctx.scale(e.sx, e.sy); ctx.translate(-cx, -cy); }
 
     if (filled) {
       let base = k.kind === 'enter' ? th.accent : digitOwn ? col(s.digit_key_color, th.key) :
@@ -403,11 +450,11 @@
       const alternate = restNext;
       if (second && alternate && k.odd && second !== 'rainbow') base = col(second, base);
       if (s.key_shadow) {
-        roundRect(ctx, cx - hw, cy - hh + 1.5, hw * 2, hh * 2, r);
+        plate(ctx, cx - hw, cy - hh + 1.5, hw * 2, hh * 2, r);
         ctx.fillStyle = css(th.keyShadow);
         ctx.fill();
       }
-      roundRect(ctx, cx - hw, cy - hh, hw * 2, hh * 2, r);
+      plate(ctx, cx - hw, cy - hh, hw * 2, hh * 2, r);
       ctx.fillStyle = second && !alternate ?
         grad(ctx, cx, cy, hw, hh, digitOwn ? s.digit_key_grad_dir : s.key_grad_dir, base, second) : css(base);
       ctx.fill();
@@ -426,12 +473,12 @@
     const passOdd = !swipeGrad && (e.passSeq || 0) % 2 === 1;
     const tapOdd = s.color2_tap === 'next' && (e.seq || 0) % 2 === 1;
     function pick(first, other, odd) { return odd && other ? second(other) : first; }
-    const drawing = s.trail_extra === 'draw';
+    const drawing = s.trail_extra === 'draw' || s.trail_extra === 'smoke';
     if (trace > 0 && !drawing) {
       const own = col(s.trace_key_color, s.trace_key_color2 ? mix(th.key, th.accent, 0.55) : null);
       const other = own && swipeGrad ? s.trace_key_color2 : '';
       const solid = own ? pick(own, s.trace_key_color2, passOdd) : th.accent;
-      roundRect(ctx, cx - hw, cy - hh, hw * 2, hh * 2, r);
+      plate(ctx, cx - hw, cy - hh, hw * 2, hh * 2, r);
       ctx.save();
       ctx.globalAlpha = (own ? 1 : 0.55) * trace;
       ctx.fillStyle = other ? grad(ctx, cx, cy, hw, hh, s.trace_key_grad_dir, own, other) : css(solid);
@@ -439,7 +486,7 @@
       ctx.restore();
     }
     if (e.done > 0) {
-      roundRect(ctx, cx - hw, cy - hh, hw * 2, hh * 2, r);
+      plate(ctx, cx - hw, cy - hh, hw * 2, hh * 2, r);
       ctx.save();
       ctx.globalAlpha = (e.doneFill === undefined ? 0.5 : e.doneFill) * e.done;
       ctx.fillStyle = doneGrad && glow2 ? grad(ctx, cx, cy, hw, hh, s.done_key_grad_dir, doneColor, hex(glow2)) : css(doneColor);
@@ -448,7 +495,7 @@
     }
     if (e.fill || e.pixels || e.paint) {
       ctx.save();
-      roundRect(ctx, cx - hw, cy - hh, hw * 2, hh * 2, r);
+      plate(ctx, cx - hw, cy - hh, hw * 2, hh * 2, r);
       ctx.clip();
       if (e.fill) sideFill(ctx, cx - hw, cy - hh, hw * 2, hh * 2, e.fill, doneColor, doneGrad && glow2 ? glow2 : doneColor);
       if (e.pixels) pixelFill(ctx, cx - hw, cy - hh, hw * 2, hh * 2, e.pixels, doneColor, glow2);
@@ -457,7 +504,7 @@
     }
 
     if (e.tap > 0 && e.tapFill) {
-      roundRect(ctx, cx - hw, cy - hh, hw * 2, hh * 2, r);
+      plate(ctx, cx - hw, cy - hh, hw * 2, hh * 2, r);
       ctx.fillStyle = css(e.tapColor, e.tapFill * e.tap);
       ctx.fill();
     }
@@ -491,7 +538,7 @@
     state(s.outline_passed_color, s.outline_passed_color2, success, doneGrad, !!e.odd);
     if (oc) {
       const w = Math.min(6, Math.max(1, Number(s.outline_width_dp) || 2));
-      roundRect(ctx, cx - hw + w / 2, cy - hh + w / 2, hw * 2 - w, hh * 2 - w, r - w / 2);
+      plate(ctx, cx - hw + w / 2, cy - hh + w / 2, hw * 2 - w, hh * 2 - w, r - w / 2);
       ctx.strokeStyle = oc2 ? grad(ctx, cx, cy, hw, hh, s.outline_grad_dir, oc, oc2) : css(oc);
       ctx.lineWidth = w;
       ctx.stroke();
@@ -533,7 +580,7 @@
 
     if (overlay) {
       ctx.save();
-      roundRect(ctx, cx - hw, cy - hh, hw * 2, hh * 2, r);
+      plate(ctx, cx - hw, cy - hh, hw * 2, hh * 2, r);
       ctx.clip();
       overlay();
       ctx.restore();
@@ -552,6 +599,7 @@
       ctx.save();
       if (e.labelAlpha !== undefined) ctx.globalAlpha *= e.labelAlpha;
       if (e.labelScale !== undefined) { ctx.translate(tx, ty); ctx.scale(e.labelScale, e.labelScale); ctx.translate(-tx, -ty); }
+      if (e.turn) { ctx.translate(tx, ty); ctx.scale(Math.cos(e.turn) || 0.001, 1); ctx.translate(-tx, -ty); }
       if (e.rot) { ctx.translate(tx, ty); ctx.rotate(e.rot); ctx.translate(-tx, -ty); }
       const y = baseline(ctx, ty);
       // Obrys znaku: zaklad a barvy stavu (CharOutline.color), posledni vyhrava.
@@ -656,6 +704,7 @@
   };
 
   TK.css = css;
+  TK.shapePath = shapePath;
   TK.mix = mix;
   TK.luminance = lum;
   TK.contrast = contrast;

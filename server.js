@@ -46,7 +46,7 @@ const SORTS = {
 
 // Stitky, ktere si autor vybira (musi odpovidat TG.TAGS v public/js/common.js).
 const TAGS = ['minimal', 'colorful', 'retro', 'neon', 'pastel', 'mono', 'cute', 'game', 'elegant', 'pixel'];
-const TAP_EFFECTS = ['neon', 'glitch', 'paint', 'ghost', 'orbit', 'pop', 'cut', 'plasma', 'none'];
+const TAP_EFFECTS = ['neon', 'glitch', 'paint', 'ghost', 'orbit', 'pop', 'cut', 'plasma', 'rubber', 'shape', 'none'];
 
 /** Obali funkci transakci: chyba vsechny zmeny vrati. */
 function transaction(fn) {

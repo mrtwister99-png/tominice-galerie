@@ -66,7 +66,7 @@
 
   /* ----------------------------------------------------------------- klepani */
 
-  // Casy a vzorce odpovidaji aplikaci: TapEffects.kt, KeyboardDrawKey.kt, TapGlitch.kt, TapCut.kt, TapPaint.kt.
+  // Casy a vzorce odpovidaji aplikaci: TapEffects.kt, KeyboardDrawKey.kt, TapGlitch.kt, TapCut.kt, TapPaint.kt, KeyboardSprings.kt, TapShape.kt.
   const WHITE = [255, 255, 255];
   const PAINTS = ['#0080FF', '#FF5100', '#6A02E8', '#22C55E', '#FFD60A', '#EC4899'];
   const PRESS_HOLD = 170;
@@ -100,9 +100,9 @@
     const v = m.s.neon_color2;
     return v === 'rainbow' ? rainbow(rnd(i, 37)) : TK.col(v, null);
   }
-  // Dve barvy uvnitr jedne klavesy (prechod shora dolu) jen u Neonu bez volby "dalsi klavesa".
+  // Dve barvy uvnitr jedne klavesy (prechod shora dolu) jen u Neonu, Gumy a Tvaru bez volby "dalsi klavesa".
   function isGradient(m, effect) {
-    return effect === 'neon' && m.s.color2_tap !== 'next' && !!TK.col(m.s.neon_color2, null);
+    return (effect === 'neon' || effect === 'rubber' || effect === 'shape') && m.s.color2_tap !== 'next' && !!TK.col(m.s.neon_color2, null);
   }
   function tapColor(m, i, effect) {
     const first = mainColor(m, effect === 'none' ? m.s.tap_key_color : m.s.neon_color, i);
@@ -132,10 +132,24 @@
       s.tap_char_outline_color || s.tap_hint_color) e.tap = age < 2500 ? 1 : clamp(1 - (age - 2500) / 400);
 
     let neon = 0, color = null, paint = null;
-    if (effect === 'neon' || (effect === 'none' && s.tap_key_color)) {
+    if (effect === 'neon' || effect === 'rubber' || effect === 'shape' || (effect === 'none' && s.tap_key_color)) {
       neon = clamp(1 - age / 1000);
       color = tapColor(m, n, effect);
       if (neon > 0) e.textColor = TK.mix(m.th.text, textOn(color), neon);
+      if (effect === 'rubber') {
+        // Guma: zmacknuti pod prstem a po pusteni tlumeny kmit (KeyboardSprings.kt).
+        const t = age - Math.max(70, hold === undefined ? 130 : hold);
+        const q = 1 - Math.min(1, age / 70);
+        const v = t < 0 ? 1 - q * q : t < 750 ? Math.exp(-t / 150) * Math.cos(2 * Math.PI * t / 230) * (1 - t / 750) : 0;
+        e.scale = 1;
+        e.sx = 1 + 0.13 * v;
+        e.sy = 1 - 0.3 * v;
+      } else if (effect === 'shape') {
+        // Tvary: promena, vydrz a navrat (TapShape.kt); sousedni klepnuti maji vzdy jiny tvar.
+        const t = age - Math.max(420, hold === undefined ? 260 : hold);
+        const v = t < 0 ? overshoot(age / 190) : 1 - smooth(t / 380);
+        if (v !== 0) e.shape = { kind: (n % 5 + 5) * 2 % 5, a: v, wide: k0.kind === 'space' };
+      }
     } else if (effect === 'paint') {
       const stay = 3000 + rnd(n, 3) * 4500;
       const a = age < stay ? 1 : 1 - smooth((age - stay) / 1500);
@@ -165,7 +179,8 @@
     // Vypln klavesy: stisk, Neon a Barvy (pod obrysem a znakem).
     e.under = function (ctx, k) {
       e.area = k;
-      box(ctx, k.x, k.y, k.w, k.h, k.r);
+      if (e.shape) TK.shapePath(ctx, k.x, k.y, k.w, k.h, k.r, e.shape);
+      else box(ctx, k.x, k.y, k.w, k.h, k.r);
       if (press > 0) {
         ctx.fillStyle = TK.css(TK.mix(m.th.key, m.th.text, m.th.light ? 0.16 : 0.22), press);
         ctx.fill();

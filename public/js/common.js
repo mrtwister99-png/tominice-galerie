@@ -112,7 +112,7 @@
   // Musi odpovidat TAP_EFFECTS v server.js.
   TG.EFFECTS = {
     neon: 'Neon', glitch: 'Glitch', paint: 'Barvy', ghost: 'Duch', orbit: 'Obvod', pop: 'Výbuch', cut: 'Řez',
-    plasma: 'Plazma', none: 'Bez efektu'
+    plasma: 'Plazma', rubber: 'Guma', shape: 'Tvary', none: 'Bez efektu'
   };
   TG.effectName = function (style) {
     if (!style) return '';

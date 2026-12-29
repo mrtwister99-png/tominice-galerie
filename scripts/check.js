@@ -254,6 +254,11 @@ async function checkServer() {
     const home = await get('/');
     assert.strictEqual(home.status, 200);
     assert.ok(!/dia[m]/i.test(home.text), 'titulni stranka');
+    const rules = await get('/pravidla');
+    assert.strictEqual(rules.status, 200, '/pravidla');
+    assert.ok(rules.text.includes('id="pisma"'), 'pravidla k pismum');
+    assert.ok(home.text.includes('href="/pravidla"'), 'odkaz na pravidla');
+    assert.strictEqual((await get('/api/keyboards?tap=shape')).status, 200, 'filtr efektu');
     // Neprihlaseneho posle /pridat na prihlaseni.
     assert.strictEqual((await get('/pridat')).status, 302);
     assert.strictEqual((await get('/img/ikona.png')).status, 200, 'ikona');

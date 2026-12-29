@@ -436,8 +436,9 @@
 
   /* ----------------------------------------------------------- showroom */
 
-  const TRAILS = { line: 'Čára', dashed: 'Čárkovaná', fire: 'Oheň', pixel: 'Pixelová', wavy: 'Vlnitá' };
-  const ANIMS = { neon: 'Neon', paint: 'Výplň', ghost: 'Text', flip: 'Otočení písmen', pixel: 'Pixelious' };
+  const TRAILS = { line: 'Čára', dashed: 'Čárkovaná', fire: 'Oheň', pixel: 'Pixelová', wavy: 'Vlnitá', neon: 'Neonový', ribbon: 'Stuha', bolt: 'Blesk' };
+  const TRACES = { off: 'bez stopy', none: 'Klasická', press: 'Zamáčknutí', wave: 'Vlna', domino: 'Domino', draw: 'Kreslení', smoke: 'Kouř' };
+  const ANIMS = { neon: 'Neon', paint: 'Výplň', ghost: 'Text', flip: 'Otočení písmen', pixel: 'Pixelious', turn: '3D obrat' };
   let stage = null;   // klavesnice k psani v showroomu
 
   function element(tag, className, text) {
@@ -461,7 +462,7 @@
     let host = '';
     try { host = new URL(url).host; } catch (err) { return null; }
     const box = element('div', 'font-link');
-    const link = element('a', 'btn btn-secondary btn-small', 'Stáhnout písmo ↗');
+    const link = element('a', 'btn btn-secondary btn-small', 'Stránka písma ↗');
     link.href = url;
     link.target = '_blank';
     link.rel = 'noopener noreferrer nofollow ugc';
@@ -478,7 +479,8 @@
     [
       ['Písmo', TG.hasOwnFont(item) ? item.font_name || 'Vlastní' : window.TK.fontName(s)],
       ['Efekt po kliknutí', s.key_glow === false ? 'vypnutý' : TG.effectName(style)],
-      ['Stopa', s.swipe_trail ? TRAILS[s.trail_style] || s.trail_style : 'vypnutá'],
+      ['Ocas', s.swipe_trail ? TRAILS[s.trail_style] || s.trail_style : 'vypnutý'],
+      ['Stopa', s.trail_lift && s.trail_extra === 'none' ? 'Zdvih' : TRACES[s.trail_extra] || s.trail_extra],
       ['Úspěšné slovo', s.swipe_glow === false ? 'bez animace' : ANIMS[s.glow_style] || s.glow_style],
       ['Řada číslic', s.show_number_row ? 'ano' : 'ne'],
       ['Rozložení', String(s.layout || 'qwertz').toUpperCase()]
@@ -516,7 +518,7 @@
     add('Text', th.text, custom && s.custom_text === 'rainbow');
     add('Akcent', th.accent, s.accent_color === 'rainbow');
     if (s.swipe_trail && s.trail_style !== 'fire') {
-      add('Stopa', window.TK.col(s.trail_color, th.accent), s.trail_color === 'rainbow');
+      add('Ocas', window.TK.col(s.trail_color, th.accent), s.trail_color === 'rainbow');
     }
     if (s.swipe_glow !== false) {
       add('Úspěšné slovo', window.TK.col(s.glow_color, th.accent), s.glow_color === 'rainbow');
