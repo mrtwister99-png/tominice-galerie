@@ -282,6 +282,11 @@ async function checkServer() {
     assert.strictEqual(rules.status, 200, '/pravidla');
     assert.ok(rules.text.includes('id="pisma"'), 'pravidla k pismum');
     assert.ok(home.text.includes('href="/pravidla"'), 'odkaz na pravidla');
+    // Adresa je zapsana v Play Console, nesmi zmizet.
+    const removal = await get('/smazani-uctu');
+    assert.strictEqual(removal.status, 200, '/smazani-uctu');
+    assert.ok(removal.text.includes('id="english"') && removal.text.includes('mailto:'), 'smazani uctu: anglicky a kontakt');
+    assert.ok((await get('/soukromi')).text.includes('href="/smazani-uctu"'), 'odkaz na smazani uctu');
     assert.strictEqual((await get('/api/keyboards?tap=shape')).status, 200, 'filtr efektu');
     // Neprihlaseneho posle /pridat na prihlaseni.
     assert.strictEqual((await get('/pridat')).status, 302);
