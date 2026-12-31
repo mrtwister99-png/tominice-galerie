@@ -272,15 +272,9 @@ async function checkServer() {
     const copied = list.items[2].id;
     await fetch('http://127.0.0.1:' + port + '/api/keyboards/' + copied + '/copied', { method: 'POST' });
     assert.deepStrictEqual(JSON.parse((await get('/api/keyboards')).text).sizes, { big: [copied], mid: [] }, 'nejkopirovanejsi je velka');
-    // Pouzit se pricita taky a ma vlastni strop, i kdyz uz je ten pro kopirovani vycerpany.
-    const count = async function (use) {
-      const res = await fetch('http://127.0.0.1:' + port + '/api/keyboards/' + copied + '/copied',
-        { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ use: use }) });
-      return (await res.json()).copy_count;
-    };
-    assert.deepStrictEqual([await count(false), await count(false), await count(true), await count(true), await count(true)], [2, 2, 3, 4, 5]);
-    for (let i = 0; i < 9; i++) await count(true);
-    assert.strictEqual(await count(true), 12, 'strop pro Pouzit');
+    // Pouzit i Kopirovat kod vola totez; z jedne adresy se pocita nejvys dvakrat denne.
+    for (let i = 0; i < 3; i++) await fetch('http://127.0.0.1:' + port + '/api/keyboards/' + copied + '/copied', { method: 'POST' });
+    assert.strictEqual((await api('/api/stats')).copies, 2, 'strop zkopirovani');
     // Slova pro zkousku psani a slovo z tahu.
     const file = await get('/slova/cs.txt');
     assert.strictEqual(file.status, 200, 'slova');

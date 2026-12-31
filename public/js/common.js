@@ -450,10 +450,10 @@
     return ok;
   };
 
-  // Zapocita zkopirovani nebo Pouzit (`use`) a prepise pocty na strance; keepalive prezije i odchod do aplikace.
-  function countCopy(item, use) {
+  // Zapocita zkopirovani nebo Pouzit a prepise pocty na strance; keepalive prezije i odchod do aplikace.
+  function countCopy(item) {
     if (!item || !item.id) return;
-    TG.api('/api/keyboards/' + item.id + '/copied', { method: 'POST', keepalive: true, body: { use: !!use } }).then(function (res) {
+    TG.api('/api/keyboards/' + item.id + '/copied', { method: 'POST', keepalive: true }).then(function (res) {
       item.copy_count = res.copy_count;
       document.querySelectorAll('[data-copies-for="' + item.id + '"]').forEach(function (el) {
         el.textContent = TG.copiesText(res.copy_count);
@@ -490,7 +490,7 @@
     const code = item ? item.code : target;
     if (!/Android/i.test(navigator.userAgent)) {
       return TG.copy(code).then(function (ok) {
-        if (ok) countCopy(item, true);
+        if (ok) countCopy(item);
         TG.toast('Použít jde jen na telefonu s Androidem. ' +
           (ok ? 'Kód je zkopírovaný.' : 'Kopírování se nepovedlo, zkopíruj kód ručně.'), ok ? 'success' : 'error');
       });
@@ -504,14 +504,14 @@
       'S.browser_fallback_url=' + encodeURIComponent(fallback) + ';end';
     // Prohlizec ve WebView intent: neumi a ukazal by chybovou stranku, proto se stranka neopousti.
     if (/; wv\)/.test(navigator.userAgent)) return useInFrame(item, code, url);
-    countCopy(item, true);
+    countCopy(item);
     location.href = url;
   };
 
   // Nejdriv zkopiruje kod, pak zkusi aplikaci otevrit ve skrytem ramu; kdyz stranka nezmizi, poradi.
   async function useInFrame(item, code, url) {
     const copied = await TG.copy(code);
-    countCopy(item, true);
+    countCopy(item);
     let left = false;
     const onHide = function () {
       if (document.visibilityState === 'hidden') left = true;
