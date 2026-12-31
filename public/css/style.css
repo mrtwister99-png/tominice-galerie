@@ -359,6 +359,7 @@ dialog.modal::backdrop { background: rgba(0, 0, 0, .7); }
 dialog.room, dialog.room.modal { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; border: 0; border-radius: 0; overflow: hidden; }
 dialog.room .modal-card { height: 100%; padding: 0; }
 html:has(dialog.room[open]) { overflow: hidden; }
+dialog.room.modal[open] { animation: none; }   /* roste z tlacitka, viz growFrom v gallery.js */
 .room-info, .stage-field { scrollbar-width: thin; scrollbar-color: var(--dim) transparent; }
 #detail-content { height: 100%; }
 .room-in { display: flex; flex-direction: column; height: 100%; }
@@ -419,14 +420,18 @@ html:has(dialog.room[open]) { overflow: hidden; }
 }
 @media (orientation: landscape) and (max-height: 560px) { .room-desk .room-row { padding-right: 54px; } }
 /* sipky po stranach textoveho pole */
-.detail-arrow {
-  flex: none; width: 44px; height: 44px; padding: 0; border-radius: 50%; border: 1.5px solid var(--line);
-  background: var(--field); color: var(--text); display: grid; place-items: center; cursor: pointer;
+.detail-arrow { flex: none; position: relative; z-index: 1; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--text); cursor: pointer; }
+/* Kulicka se pri listovani kutali; tlacitko pod ni stoji, takze jde klikat rychle za sebou. */
+.arrow-ball {
+  display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; border: 1.5px solid var(--line);
+  background: var(--field); color: var(--text); pointer-events: none;
 }
-.detail-arrow svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
-.detail-arrow:hover { background: var(--accent); color: var(--on-accent); }
-.from-right { animation: from-right .22s ease-out; }
-.from-left { animation: from-left .22s ease-out; }
+.arrow-ghost { position: fixed; z-index: 1; }
+.arrow-ball svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.detail-arrow:hover .arrow-ball { background: var(--accent); color: var(--on-accent); }
+/* Prijizdi obsah, ne kulicky se sipkami. */
+.from-right :is(.room-info, .stage-field, .use-row, .stage-kb) { animation: from-right .22s ease-out; }
+.from-left :is(.room-info, .stage-field, .use-row, .stage-kb) { animation: from-left .22s ease-out; }
 @keyframes from-right { from { transform: translateX(60px); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes from-left { from { transform: translateX(-60px); opacity: 0; } to { transform: none; opacity: 1; } }
 .hero-add { margin-top: 12px; }
@@ -487,7 +492,7 @@ html:has(dialog.room[open]) { overflow: hidden; }
 @keyframes star-pop { 0% { transform: scale(1); } 40% { transform: scale(1.18); } 100% { transform: scale(1); } }
 
 @media (prefers-reduced-motion: reduce) {
-  .skeleton, .btn-star.pop, .from-right, .from-left, dialog.modal[open] { animation: none !important; }
+  .skeleton, .btn-star.pop, .from-right *, .from-left *, dialog.modal[open] { animation: none !important; }
   article.card, .creator { transition: none; }
   article.card:hover, .creator:hover { transform: none; }
 }

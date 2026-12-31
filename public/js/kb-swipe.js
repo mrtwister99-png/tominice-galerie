@@ -274,7 +274,7 @@
     const reach = 2.2 * m.L.unit;
     const from = Math.max(0, Math.floor((tNow - 480) / SAMPLE_MS));
     const to = Math.min(data.list.length - 1, Math.floor(tNow / SAMPLE_MS));
-    for (let n = from; n <= to; n += 3) {
+    for (let n = from; n <= to; n++) {
       const p = data.list[n];
       const env = envelope(tNow - p.t, 0.001, 200, 280);
       m.L.keys.forEach(function (k, i) {
@@ -593,7 +593,7 @@
     const w = m.s.trail_width_dp, list = v.list;
     let before = 0;
     for (let i = 1; i <= v.first; i++) before += Math.hypot(list[i].x - list[i - 1].x, list[i].y - list[i - 1].y);
-    before -= Math.hypot(list[v.first].x - v.tail.x, list[v.first].y - v.tail.y);
+    before += Math.hypot(list[v.first].x - v.tail.x, list[v.first].y - v.tail.y);
     let total = 0, px = v.tail.x, py = v.tail.y;
     for (let i = v.first + 1; i < v.count; i++) {
       total += Math.hypot(list[i].x - px, list[i].y - py);
@@ -641,7 +641,7 @@
     const src = [v.tail].concat(v.list.slice(v.first + 1, v.count));
     let before = 0, total = 0;
     for (let i = 1; i <= v.first; i++) before += Math.hypot(v.list[i].x - v.list[i - 1].x, v.list[i].y - v.list[i - 1].y);
-    before -= Math.hypot(v.list[v.first].x - v.tail.x, v.list[v.first].y - v.tail.y);
+    before += Math.hypot(v.list[v.first].x - v.tail.x, v.list[v.first].y - v.tail.y);
     for (let i = 1; i < src.length; i++) total += Math.hypot(src[i].x - src[i - 1].x, src[i].y - src[i - 1].y);
     if (total < wanted) return null;
     const parts = Math.min(164, Math.floor(total / wanted)), step = total / parts;
@@ -997,6 +997,8 @@
     ctx.save();
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
+    // Slovo plynule meni velikost, tak at se pismena nezaokrouhluji na cele body.
+    ctx.textRendering = 'geometricPrecision';
     let endSize = startSize * 1.6;
     ctx.font = TK.fontCss(s, s.label_weight, endSize);
     let widths = word.map(function (c) { return ctx.measureText(c).width; });
@@ -1044,8 +1046,13 @@
       }
       ctx.strokeStyle = own ? TK.css(rainbowOwn ? TK.rainbow(f) : own, alpha) : TK.css([0, 0, 0], 0.6 * alpha);
       ctx.fillStyle = TK.css(TK.mix(body, flash, pop), alpha);
-      ctx.strokeText(c, px, py);
-      ctx.fillText(c, px, py);
+      // Nepatrne natoceni vypne zarovnani ucari na cele body displeje, jinak letici pismena cukaji nahoru a dolu.
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(0.001);
+      ctx.strokeText(c, 0, 0);
+      ctx.fillText(c, 0, 0);
+      ctx.restore();
     });
     ctx.restore();
   }

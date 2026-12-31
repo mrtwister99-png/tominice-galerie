@@ -739,7 +739,7 @@
       return;
     }
     event.preventDefault();
-    document.dispatchEvent(new CustomEvent('tg:nav', { detail: { go: go } }));
+    document.dispatchEvent(new CustomEvent('tg:nav', { detail: { go: go, from: link } }));
   }
 
   function buildHeader() {
@@ -1107,7 +1107,7 @@
     dialog.showModal();
   };
 
-  // V showroomu se krizek nejdriv vtoci do sveho stredu, pak se okno zavre.
+  // V showroomu se krizek vtoci do sveho stredu a okno se stahne do tlacitka, ze ktereho se otevrelo (dialog._leave).
   function closeBySpin(dialog, cross) {
     const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (dialog.id !== 'detail-dialog' || calm || !cross.animate) { dialog.close(); return; }
@@ -1121,7 +1121,8 @@
       cross._spin = null;
     };
     dialog.addEventListener('close', reset);
-    cross._spin.onfinish = function () { dialog.close(); };
+    if (dialog._leave) dialog._leave();
+    else cross._spin.onfinish = function () { dialog.close(); };
   }
 
   function wireDialogs() {

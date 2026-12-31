@@ -272,7 +272,7 @@
     body.appendChild(foot);
     card.appendChild(body);
 
-    function open() { openDetail(item, state.pageList); }
+    function open() { openDetail(item, state.pageList, card); }
     card.addEventListener('click', open);
     card.addEventListener('keydown', function (event) {
       if (event.target !== card) return;
@@ -528,26 +528,84 @@
 
   let detailList = [];
 
-  function openDetail(item, list) {
+  // `from` = tlacitko nebo dlazdice, ze ktere okno vyroste a do ktere se zase zavre.
+  function openDetail(item, list, from) {
     detailList = list && list.indexOf(item) >= 0 ? list : [item];
+    const fresh = detailDialog && !detailDialog.open;
     showDetail(item);
+    if (fresh) growFrom(from);
+  }
+
+  let opener = null, windowMoves = [];
+
+  function stopWindow() {
+    windowMoves.forEach(function (move) { move.onfinish = null; move.cancel(); });
+    windowMoves = [];
+  }
+
+  // Tvar okna jako tlacitko `opener`; kdyz uz neni videt, bod dole uprostred.
+  function openerShape() {
+    const W = window.innerWidth, H = window.innerHeight;
+    let box = opener && opener.isConnected ? opener.getBoundingClientRect() : null;
+    if (!box || !box.width || box.bottom <= 0 || box.top >= H || box.right <= 0 || box.left >= W) box = { left: W / 2, right: W / 2, top: H, bottom: H, width: 0, height: 0 };
+    const round = opener && box.width ? Math.min(parseFloat(getComputedStyle(opener).borderTopLeftRadius) || 0, box.width / 2, box.height / 2) : 0;
+    const edge = function (v) { return Math.max(0, v) + 'px'; };
+    return {
+      clip: 'inset(' + [box.top, W - box.right, H - box.bottom, box.left].map(edge).join(' ') + ' round ' + round + 'px)',
+      center: (box.left + box.width / 2) + 'px ' + (box.top + box.height / 2) + 'px'
+    };
+  }
+
+  // Okno vyroste z tlacitka (open), nebo se do nej stahne.
+  function morphWindow(open, done) {
+    stopWindow();
+    const shape = openerShape(), card = detailDialog.querySelector('.modal-card');
+    const timing = { duration: open ? 420 : 380, easing: open ? 'cubic-bezier(.2, .8, .2, 1)' : 'cubic-bezier(.6, 0, .8, .3)', fill: open ? 'none' : 'forwards' };
+    const run = function (el, small, full, extra) {
+      windowMoves.push(el.animate(open ? [small, full] : [full, small], Object.assign({}, timing, extra)));
+    };
+    run(detailDialog, { clipPath: shape.clip }, { clipPath: 'inset(0px 0px 0px 0px round 0px)' });
+    run(card, { transform: 'scale(.55)', transformOrigin: shape.center }, { transform: 'scale(1)', transformOrigin: shape.center });
+    try { run(detailDialog, { opacity: 0 }, { opacity: 1 }, { pseudoElement: '::backdrop' }); } catch (err) { /* starsi prohlizec: pozadi ztmavne hned */ }
+    windowMoves[0].onfinish = function () {
+      if (done) done();
+      stopWindow();
+    };
+  }
+
+  function growFrom(from) {
+    stopWindow();
+    opener = from && from.getBoundingClientRect ? from : null;
+    // Odkaz ve spodni liste: okno roste z kulateho tlacitka, ne z cele polozky.
+    if (opener) opener = opener.querySelector('.tab-icon') || opener;
+    if (opener && !calm && detailDialog.animate) morphWindow(true);
+  }
+
+  if (detailDialog) {
+    detailDialog._leave = function () { morphWindow(false, function () { detailDialog.close(); }); };
+    // Esc nebo tlacitko Zpet: stejna cesta jako krizek.
+    detailDialog.addEventListener('cancel', function (event) {
+      if (event.target !== detailDialog || calm || !detailDialog.animate) return;
+      event.preventDefault();
+      detailDialog.querySelector('[data-close]').click();
+    });
   }
 
   // Zkus: showroom vsech klavesnic, zacina designem dne.
-  async function openTry() {
+  async function openTry(from) {
     let list = [];
     try {
       list = ((await TG.api('/api/keyboards/random')).items || []).map(canon);
     } catch (err) { list = state.pageList.slice(); }
     if (day) list = [day.item].concat(list.filter(function (it) { return it.id !== day.item.id; }));
-    if (list.length) openDetail(list[0], list);
+    if (list.length) openDetail(list[0], list, from);
     else TG.toast('Zatím tu není žádná klávesnice.');
   }
 
   function makeArrow(side, label, path, delta) {
     const arrow = button('detail-arrow ' + side, '', function () { stepDetail(delta); });
     arrow.setAttribute('aria-label', label);
-    arrow.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">' + path + '</svg>';
+    arrow.innerHTML = '<span class="arrow-ball"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">' + path + '</svg></span>';
     return arrow;
   }
 
@@ -760,8 +818,34 @@
   function stepDetail(delta) {
     if (detailList.length < 2) return;
     const at = (detailList.indexOf(detailDialog._item) + delta + detailList.length) % detailList.length;   // dokola
+    const leaving = detailContent.querySelector(delta < 0 ? '.next .arrow-ball' : '.prev .arrow-ball');
+    const box = leaving && leaving.getBoundingClientRect();
     showDetail(detailList[at]);
     detailContent.querySelector('.room-in').classList.add(delta < 0 ? 'from-left' : 'from-right');
+    if (!calm && leaving && leaving.animate) rollArrows(delta < 0 ? 1 : -1, leaving, box);
+  }
+
+  // Kulicka se sipkou se prikutali na druhou stranu (otocena o pul otacky je to sipka opacna), jeji misto zaujme
+  // nova z okraje a ta, co tam stala, se odkutali ven. `way` = -1 doleva, 1 doprava.
+  function rollArrows(way, leaving, box) {
+    const arrived = detailContent.querySelector(way < 0 ? '.prev .arrow-ball' : '.next .arrow-ball');
+    const fresh = detailContent.querySelector(way < 0 ? '.next .arrow-ball' : '.prev .arrow-ball');
+    const a = arrived.getBoundingClientRect(), b = fresh.getBoundingClientRect(), turn = Math.PI * a.width;
+    const timing = { duration: 560, easing: 'cubic-bezier(.4, 0, .25, 1)' };
+    const at = function (x, deg) { return { transform: 'translateX(' + x + 'px) rotate(' + deg + 'deg)' }; };
+
+    const far = Math.abs(b.left - a.left);
+    arrived.animate([at(-way * far, -way * 360 * (Math.max(0, Math.round(far / turn - 0.5)) + 0.5)), at(0, 0)], timing);
+
+    const enter = way < 0 ? window.innerWidth - b.left : b.right;
+    fresh.animate([at(-way * enter, -way * 360 * enter / turn), at(0, 0)], timing);
+
+    const exit = way < 0 ? box.right : window.innerWidth - box.left;
+    leaving.classList.add('arrow-ghost');
+    leaving.style.left = box.left + 'px';
+    leaving.style.top = box.top + 'px';
+    detailContent.appendChild(leaving);
+    leaving.animate([at(0, 0), at(way * exit, way * 360 * exit / turn)], Object.assign({ fill: 'forwards' }, timing)).onfinish = function () { leaving.remove(); };
   }
 
   // Pocitacova klavesnice: sipky listuji, ostatni pise na klavesnici v showroomu nebo na designu dne.
@@ -797,6 +881,7 @@
 
   if (detailDialog) detailDialog.addEventListener('close', function () {
     if (detailDialog.open) return;   // udalost prisla az po novem otevreni
+    stopWindow();
     stopStage();
     detailContent.innerHTML = '';
     // Priste zase s klavesnici.
@@ -1112,7 +1197,7 @@
 
     const actions = element('div', 'day-actions');
     actions.appendChild(TG.useButtons(item));
-    actions.appendChild(button('btn', 'Showroom', openTry));
+    actions.appendChild(button('btn', 'Showroom', function (event) { openTry(event.currentTarget); }));
     card.appendChild(actions);
     day = { item: item, stage: live };
   }
@@ -1146,7 +1231,7 @@
   document.addEventListener('tg:nav', function (event) {
     if (userPage) return;
     const go = event.detail.go;
-    if (go === 'try') { openTry(); return; }
+    if (go === 'try') { openTry(event.detail.from); return; }
     if (go === 'creators') {
       state.navCreators = true;
       markNav();
