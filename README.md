@@ -10,7 +10,7 @@ Webová galerie vzhledů offline klávesnice Tomovnice pro Android.
 - Smazání účtu: stránka [`/smazani-uctu`](public/smazani-uctu.html) (česky i anglicky), adresa je uvedená v Google Play Console, proto se nesmí měnit.
 - **Design dne** nahoře: velká klávesnice, na které se rovnou píše. Každý den je to další z nejlepších.
 - **Živá zeď**: klávesnice na kartách píšou samy; velikost dlaždice určuje počet zkopírování.
-- **Showroom** (tlačítko Zkus nebo klepnutí na kartu): textové pole v barvách vzhledu (text je vždy systémovým písmem) a pod ním klávesnice. Funguje ťukání, tah, podržení (háčky a čárky), velká písmena, znaky pod ?123, návrhy slov i klávesnice počítače. Slova z tahu hledá jednoduché porovnání tvaru, není to dekodér z aplikace.
+- **Showroom** (tlačítko Zkus nebo klepnutí na kartu): textové pole v barvách vzhledu (text je vždy systémovým písmem) a pod ním klávesnice. Funguje ťukání, tah, podržení (háčky a čárky), velká písmena, znaky pod ?123, návrhy slov i klávesnice počítače. Šipka vedle křížku klávesnici schová a zase vysune. Slova z tahu hledá jednoduché porovnání tvaru, není to dekodér z aplikace.
 - Barvy stránky se přelévají do barev vybraného designu.
 - Fotku ke klávesnici prohlížeč sám zmenší a převede na JPG, takže zmizí i údaj o poloze.
 - Tlačítko **Použít** na Androidu otevře Tomovnici (`intent://k/KÓD`), kde se vybere profil k nahrazení; jinde kód zkopíruje. V prohlížeči postaveném na WebView se stránka neopouští: kód se zkopíruje, aplikace se zkusí otevřít ve skrytém rámu a když se to nepovede, ukáže se rada.

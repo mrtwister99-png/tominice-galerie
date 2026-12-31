@@ -408,6 +408,16 @@ html:has(dialog.room[open]) { overflow: hidden; }
 #recovery-dialog .modal-card { display: flex; flex-direction: column; gap: 10px; }
 .detail-nav { position: absolute; top: 12px; left: 16px; z-index: 2; background: var(--field); border-radius: 999px; padding: 6px 12px; }
 #detail-dialog .modal-close { border: 2.5px solid #FF3B30; }
+/* vedle krizku: schova a vysune klavesnici; sipka pri tom leta pres celou obrazovku */
+#detail-dialog .kb-toggle { right: 56px; z-index: 3; display: grid; place-items: center; padding: 0; border-color: var(--accent); }
+.kb-toggle svg { width: 20px; height: 20px; overflow: visible; pointer-events: none; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.kb-off .kb-toggle svg { transform: rotate(180deg); }
+.kb-off .stage-kb { display: none; }
+@media (min-width: 900px), (orientation: landscape) and (max-height: 560px) {
+  /* vedle sebe: misto po klavesnici zustane, at pole s textem neposkoci */
+  .kb-off .stage-kb { display: block; visibility: hidden; transform: translateY(100dvh); }
+}
+@media (orientation: landscape) and (max-height: 560px) { .room-desk .room-row { padding-right: 54px; } }
 /* sipky po stranach textoveho pole */
 .detail-arrow {
   flex: none; width: 44px; height: 44px; padding: 0; border-radius: 50%; border: 1.5px solid var(--line);
@@ -487,6 +497,7 @@ html:has(dialog.room[open]) { overflow: hidden; }
   .btn-small, .tab, .pill, .pills-small .pill, .pagination button, .pw-toggle, .nav-link, .head-add, .card-foot .btn { min-height: 44px; }
   .pagination button { min-width: 44px; }
   .modal-close { width: 44px; height: 44px; }
+  #detail-dialog .kb-toggle { right: 60px; }
 }
 
 /* telefon: okna vyjizdeji zespodu jako sheet */

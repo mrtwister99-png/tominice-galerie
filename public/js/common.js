@@ -914,6 +914,8 @@
       '<dialog id="detail-dialog" class="modal room" aria-label="Showroom klávesnic">' +
         '<div class="modal-card">' +
           '<button type="button" class="modal-close" data-close aria-label="Zavřít">×</button>' +
+          '<button type="button" class="modal-close kb-toggle" id="kb-toggle" aria-label="Schovat klávesnici">' +
+            '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 4v16M5 13l7 7 7-7"/></svg></button>' +
           '<div id="detail-content"></div>' +
         '</div>' +
       '</dialog>';

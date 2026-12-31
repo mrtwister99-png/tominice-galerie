@@ -556,6 +556,80 @@
     stage = null;
   }
 
+  /* Tlacitko vedle krizku: klavesnice sjede dolu a zase vyjede; pri listovani zustane, jak je. */
+  const kbToggle = document.getElementById('kb-toggle');
+  let kbOff = false, kbMove = null, arrowMove = null;
+
+  // Klavesnice hned do cilove polohy, bez dojezdu.
+  function settleKeyboard() {
+    if (kbMove) {
+      kbMove.onfinish = null;
+      kbMove.cancel();
+      kbMove = null;
+    }
+    detailDialog.classList.toggle('kb-off', kbOff);
+    kbToggle.setAttribute('aria-label', kbOff ? 'Vysunout klávesnici' : 'Schovat klávesnici');
+  }
+
+  function moveKeyboard(hide, delay) {
+    const canvas = stage.canvas, desk = canvas.parentNode;
+    detailDialog.classList.remove('kb-off');
+    const box = canvas.getBoundingClientRect();
+    const timing = { duration: hide ? 380 : 620, delay: delay, easing: hide ? 'cubic-bezier(.5, 0, .9, .5)' : 'cubic-bezier(.2, .8, .3, 1)' };
+    let target = canvas, up = { transform: 'none' }, down = { transform: 'translateY(' + (window.innerHeight - box.top) + 'px)' };
+    // Na vysku sjizdi cely spodni pruh a informace nad nim dostanou jeho misto.
+    if (getComputedStyle(desk.parentNode).display !== 'grid') {
+      target = desk;
+      up = { marginBottom: '0px' };
+      down = { marginBottom: -(box.height + parseFloat(getComputedStyle(desk).rowGap)) + 'px' };
+    }
+    kbMove = target.animate(hide ? [up, down] : [down, up], timing);
+    kbMove.onfinish = settleKeyboard;
+  }
+
+  // Dolu: sipka se natahne, proleti obrazovkou, shora se vrati a otoci se nahoru.
+  function arrowDown(toEnd, toTop) {
+    return [
+      { offset: 0, transform: 'translateY(0) rotate(0deg) scale(1, 1)', easing: 'ease-out' },
+      { offset: 0.1, transform: 'translateY(-5px) rotate(0deg) scale(1.15, .75)', easing: 'ease-in' },
+      { offset: 0.2, transform: 'translateY(16px) rotate(0deg) scale(.8, 2.4)', easing: 'cubic-bezier(.4, 0, .9, .7)' },
+      { offset: 0.46, transform: 'translateY(' + toEnd + 'px) rotate(0deg) scale(.7, 4)', easing: 'steps(1, end)' },
+      { offset: 0.56, transform: 'translateY(' + -toTop + 'px) rotate(0deg) scale(.8, 1.8)', easing: 'ease-out' },
+      { offset: 0.7, transform: 'translateY(4px) rotate(0deg) scale(1.1, .8)', easing: 'ease-in-out' },
+      { offset: 0.92, transform: 'translateY(0) rotate(200deg) scale(1, 1)', easing: 'ease-in-out' },
+      { offset: 1, transform: 'translateY(0) rotate(180deg) scale(1, 1)' }
+    ];
+  }
+
+  // Nahoru: sipka pomalu dojede k hornimu okraji, odrazi se, otoci a miri zase dolu.
+  function arrowUp(toEdge) {
+    return [
+      { offset: 0, transform: 'translateY(0) rotate(180deg) scale(1, 1)', easing: 'ease-in-out' },
+      { offset: 0.5, transform: 'translateY(' + -toEdge + 'px) rotate(180deg) scale(1, 1)', easing: 'ease-out' },
+      { offset: 0.58, transform: 'translateY(' + -(toEdge + 3) + 'px) rotate(180deg) scale(1.25, .6)', easing: 'ease-out' },
+      { offset: 0.86, transform: 'translateY(4px) rotate(375deg) scale(1, 1)', easing: 'ease-in-out' },
+      { offset: 1, transform: 'translateY(0) rotate(360deg) scale(1, 1)' }
+    ];
+  }
+
+  function toggleKeyboard() {
+    if (!stage || arrowMove) return;
+    kbOff = !kbOff;
+    const arrow = kbToggle.querySelector('svg');
+    if (calm || !arrow.animate) { settleKeyboard(); return; }
+    const box = arrow.getBoundingClientRect();
+    const middle = box.top + box.height / 2;
+    // Natazena sipka je 4x vyssi, za okraj proto musi o kus dal.
+    arrowMove = kbOff
+      ? arrow.animate(arrowDown(window.innerHeight - middle + box.height * 2, middle + box.height), { duration: 1300 })
+      : arrow.animate(arrowUp(Math.max(0, box.top)), { duration: 1050 });
+    arrowMove.onfinish = arrowMove.oncancel = function () { arrowMove = null; };
+    moveKeyboard(kbOff, kbOff ? 480 : 0);
+    kbToggle.setAttribute('aria-label', kbOff ? 'Vysunout klávesnici' : 'Schovat klávesnici');
+  }
+
+  if (kbToggle) kbToggle.addEventListener('click', toggleKeyboard);
+
   // Nazev, autor, popis a vse, co design obsahuje.
   function makeInfo(item) {
     const info = element('div', 'room-info');
@@ -677,6 +751,8 @@
       detailContent.appendChild(nav);
     }
     detailContent.appendChild(room);
+    kbToggle.hidden = !stage;
+    settleKeyboard();
     if (!detailDialog.open) detailDialog.showModal();
     if (stage) stage.field.focus({ preventScroll: true });
   }
@@ -720,8 +796,13 @@
   }
 
   if (detailDialog) detailDialog.addEventListener('close', function () {
+    if (detailDialog.open) return;   // udalost prisla az po novem otevreni
     stopStage();
     detailContent.innerHTML = '';
+    // Priste zase s klavesnici.
+    kbOff = false;
+    settleKeyboard();
+    if (arrowMove) arrowMove.cancel();
   });
 
   /* --------------------------------------------------------- pagination */
