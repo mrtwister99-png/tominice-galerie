@@ -1062,12 +1062,14 @@ app.post('/api/keyboards/:id/favorite', requireUser, function (req, res) {
   res.json({ favorited: !existing });
 });
 
-// Pocet zkopirovani: bez prihlaseni, ale z jedne adresy se kazda klavesnice pocita nejvys 2x za hodinu.
+// Pocet zkopirovani: bez prihlaseni. Z jedne adresy se u kazde klavesnice za hodinu pocita nejvys 2x Kopirovat kod
+// a zvlast 10x Pouzit ({ use: true }), at se poradi neda naklikat.
 app.post('/api/keyboards/:id/copied', function (req, res) {
   const id = Number(req.params.id);
   const row = db.prepare('SELECT copy_count FROM keyboards WHERE id = ?').get(id);
   if (!row) return fail(res, 404, 'Klávesnice neexistuje.');
-  if (tooMany('copy|' + clientIp(req) + '|' + id, 2, HOUR) || tooMany('copy-all|' + clientIp(req), 100, HOUR)) {
+  const use = !!req.body && req.body.use === true;
+  if (tooMany((use ? 'use|' : 'copy|') + clientIp(req) + '|' + id, use ? 10 : 2, HOUR) || tooMany('copy-all|' + clientIp(req), 100, HOUR)) {
     return res.json({ copy_count: row.copy_count });
   }
   db.prepare('UPDATE keyboards SET copy_count = copy_count + 1 WHERE id = ?').run(id);
