@@ -367,13 +367,15 @@
   const PENDING = 'tg_pending_code';
   let memoryCode = '';
 
+  // Starsi kod ma jen jiny zacatek; prevede se na dnesni NICE1-.
+  TG.modernCode = function (text) { return text.replace(/(?:TOMO1|FAZT1)-(?=[A-Za-z0-9_-])/g, 'NICE1-'); };
   TG.validCode = function (code) {
     return typeof code === 'string' && code.length <= 10000 && CODE_RE.test(code);
   };
   TG.pendingCode = function () {
     let code = memoryCode;
     try { code = sessionStorage.getItem(PENDING) || code; } catch (err) { /* ignore */ }
-    return TG.validCode(code) ? code : '';
+    return TG.validCode(code) ? TG.modernCode(code) : '';
   };
   TG.clearPendingCode = function () {
     memoryCode = '';
@@ -388,6 +390,7 @@
     if (!/^(?:NICE1|TOMO1|FAZT1)-/.test(raw)) return false;
     history.replaceState(history.state, '', location.pathname + location.search);
     if (!TG.validCode(raw)) return false;
+    raw = TG.modernCode(raw);
     memoryCode = raw;
     try { sessionStorage.setItem(PENDING, raw); } catch (err) { /* ignore */ }
     return true;

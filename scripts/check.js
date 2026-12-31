@@ -27,9 +27,10 @@ assert.strictEqual(decodeStyle('FAZT1-abc'), null);
 assert.strictEqual(decodeStyle('A'.repeat(10000)), null);
 const bomb = zlib.deflateRawSync(Buffer.alloc(5 * 1024 * 1024)).toString('base64url');
 assert.strictEqual(decodeStyle('FAZT1-' + bomb), null);
-assert.strictEqual(extractToken('Muj design: FAZT1-xyz_1 zkus ho'), 'FAZT1-xyz_1');
+assert.strictEqual(extractToken('Muj design: FAZT1-xyz_1 zkus ho'), 'NICE1-xyz_1');
 assert.strictEqual(extractToken('Muj design: NICE1-xyz_1 zkus ho'), 'NICE1-xyz_1');
-assert.strictEqual(extractToken('TOMO1-xyz_1'), 'TOMO1-xyz_1');
+assert.strictEqual(extractToken('TOMO1-xyz_1'), 'NICE1-xyz_1');
+assert.ok(seeds.every(function (s) { return s.code.startsWith('NICE1-'); }));
 assert.strictEqual(decodeStyle('NICE1-' + seeds[0].code.slice(6)).layout, 'qwertz');
 assert.strictEqual(decodeStyle('NICE1-abc'), null);
 console.log('OK: ' + seeds.length + ' vzhledu, ctecka kodu v poradku.');
@@ -71,7 +72,7 @@ async function checkAccount(base) {
   const mine = reg.cookie;
 
   const fields = {
-    title: 'S pismem', code: seeds[0].code, description: 'popis', tags: 'retro',
+    title: 'S pismem', code: 'FAZT1-' + seeds[0].code.slice(6), description: 'popis', tags: 'retro',
     font_name: 'Moje pismo', font_url: ' https://example.com/pismo '
   };
   const full = form(fields);
@@ -91,6 +92,7 @@ async function checkAccount(base) {
   }
 
   let item = (await call('GET', '/api/profile', mine)).data.keyboards[0];
+  assert.strictEqual(item.code, seeds[0].code, 'stary kod se ulozi jako NICE1-');
   assert.strictEqual(item.font_name, 'Moje pismo');
   assert.strictEqual(item.font_url, 'https://example.com/pismo');
   assert.ok(item.image_path, 'snimek');

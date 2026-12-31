@@ -167,6 +167,12 @@
 
   titleInput.addEventListener('input', validate);
   codeInput.addEventListener('input', function () {
+    const code = TG.modernCode(codeInput.value);
+    if (code !== codeInput.value) {
+      const at = codeInput.selectionStart;
+      codeInput.value = code;
+      codeInput.setSelectionRange(at, at);
+    }
     validate();
     if (!codeInput.value.trim()) TG.clearPendingCode();
     clearTimeout(timer);

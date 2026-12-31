@@ -18,6 +18,7 @@
     const mine = ++turn;
     let code = location.hash.slice(1);
     try { code = decodeURIComponent(code); } catch (err) { /* zustane, jak je */ }
+    code = TG.modernCode(code);
     const valid = TG.validCode(code);
     const style = valid ? await TG.decodeCode(code) : null;
     if (mine !== turn) return;

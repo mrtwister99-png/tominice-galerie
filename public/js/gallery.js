@@ -631,6 +631,8 @@
 
   function moveKeyboard(hide, delay) {
     const canvas = stage.canvas, desk = canvas.parentNode;
+    const ghost = detailContent.querySelector('.kb-ghost');
+    if (ghost) ghost.remove();
     detailDialog.classList.remove('kb-off');
     const box = canvas.getBoundingClientRect();
     const timing = { duration: hide ? 380 : 620, delay: delay, easing: hide ? 'cubic-bezier(.5, 0, .9, .5)' : 'cubic-bezier(.2, .8, .3, 1)' };
@@ -820,9 +822,32 @@
     const at = (detailList.indexOf(detailDialog._item) + delta + detailList.length) % detailList.length;   // dokola
     const leaving = detailContent.querySelector(delta < 0 ? '.next .arrow-ball' : '.prev .arrow-ball');
     const box = leaving && leaving.getBoundingClientRect();
+    const old = stage && !kbOff ? stage.canvas : null;
+    const place = old && old.getBoundingClientRect(), round = old && getComputedStyle(old).borderRadius;
     showDetail(detailList[at]);
     detailContent.querySelector('.room-in').classList.add(delta < 0 ? 'from-left' : 'from-right');
     if (!calm && leaving && leaving.animate) rollArrows(delta < 0 ? 1 : -1, leaving, box);
+    if (!calm && old && stage && old.animate) swingKeyboard(old, place, round);
+  }
+
+  // Klavesnice se zhoupne dolu a zpatky; predchozi pritom lezi pres novou a rozplyne se, takze se jen prebarvi.
+  function swingKeyboard(old, place, round) {
+    old.classList.add('kb-ghost');
+    old.style.left = place.left + 'px';
+    old.style.top = place.top + 'px';
+    old.style.width = place.width + 'px';
+    old.style.borderRadius = round;
+    detailContent.appendChild(old);
+    const dip = place.height * 0.2, timing = { duration: 640 };
+    const swing = [
+      { offset: 0, transform: 'translateY(0)', easing: 'cubic-bezier(.4, 0, .4, 1)' },
+      { offset: 0.42, transform: 'translateY(' + dip + 'px)', easing: 'cubic-bezier(.4, 0, .3, 1)' },
+      { offset: 0.84, transform: 'translateY(' + -dip * 0.08 + 'px)', easing: 'ease-in-out' },
+      { offset: 1, transform: 'translateY(0)' }
+    ];
+    stage.canvas.animate(swing, timing);
+    old.animate(swing, timing);
+    old.animate([{ opacity: 1 }, { offset: 0.12, opacity: 1 }, { offset: 0.8, opacity: 0 }, { opacity: 0 }], timing).onfinish = function () { old.remove(); };
   }
 
   // Kulicka se sipkou se prikutali na druhou stranu (otocena o pul otacky je to sipka opacna), jeji misto zaujme

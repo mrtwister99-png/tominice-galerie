@@ -12,7 +12,18 @@
 @property --page-a { syntax: "<color>"; inherits: true; initial-value: #451515; }
 @property --page-b { syntax: "<color>"; inherits: true; initial-value: #666666; }
 @property --glow { syntax: "<color>"; inherits: true; initial-value: #451515; }
+@property --card { syntax: "<color>"; inherits: true; initial-value: #1B1B1F; }
+@property --field { syntax: "<color>"; inherits: true; initial-value: #26262B; }
+@property --text { syntax: "<color>"; inherits: true; initial-value: #F4F4F5; }
+@property --dim { syntax: "<color>"; inherits: true; initial-value: #9A9AA3; }
+@property --dim-bg { syntax: "<color>"; inherits: true; initial-value: #D0D0D6; }
+@property --soft { syntax: "<color>"; inherits: true; initial-value: #E4E4E8; }
+@property --line { syntax: "<color>"; inherits: true; initial-value: #FFFFFF22; }
+@property --star { syntax: "<color>"; inherits: true; initial-value: #FFD60A; }
+@property --fav { syntax: "<color>"; inherits: true; initial-value: #FF8AB5; }
 @media (prefers-reduced-motion: no-preference) {
+  /* Pri listovani v showroomu se okno preleje do barev dalsiho designu. */
+  #detail-dialog { transition: --card .6s, --field .6s, --text .6s, --dim .6s, --dim-bg .6s, --soft .6s, --line .6s, --star .6s, --fav .6s, --accent .6s, --on-accent .6s, --link .6s; }
   :root { transition: --accent .8s, --on-accent .8s, --link .8s, --page-a .8s, --page-b .8s, --glow .8s; }
 }
 .skin { color: var(--text); }
@@ -427,11 +438,12 @@ dialog.room.modal[open] { animation: none; }   /* roste z tlacitka, viz growFrom
   background: var(--field); color: var(--text); pointer-events: none;
 }
 .arrow-ghost { position: fixed; z-index: 1; }
+.kb-ghost { position: fixed; z-index: 0; margin: 0; pointer-events: none; }
 .arrow-ball svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
 .detail-arrow:hover .arrow-ball { background: var(--accent); color: var(--on-accent); }
-/* Prijizdi obsah, ne kulicky se sipkami. */
-.from-right :is(.room-info, .stage-field, .use-row, .stage-kb) { animation: from-right .22s ease-out; }
-.from-left :is(.room-info, .stage-field, .use-row, .stage-kb) { animation: from-left .22s ease-out; }
+/* Prijizdi obsah; kulicky se kutali a klavesnice se prohoupne (gallery.js). */
+.from-right :is(.room-info, .stage-field, .use-row) { animation: from-right .22s ease-out; }
+.from-left :is(.room-info, .stage-field, .use-row) { animation: from-left .22s ease-out; }
 @keyframes from-right { from { transform: translateX(60px); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes from-left { from { transform: translateX(-60px); opacity: 0; } to { transform: none; opacity: 1; } }
 .hero-add { margin-top: 12px; }

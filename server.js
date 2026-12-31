@@ -186,6 +186,9 @@ function backfillTraits() {
 }
 backfillTraits();
 
+// Kody se starsim prefixem prevest na NICE1-; oba stare prefixy jsou stejne dlouhe a obsah se nemeni.
+db.exec("UPDATE keyboards SET code = 'NICE1-' || substr(code, 7) WHERE substr(code, 1, 6) IN ('FAZT1-', 'TOMO1-')");
+
 /* ---------------------------------------------------------------- helpers */
 
 function loadSalt() {

@@ -2,7 +2,7 @@
 
 Webová galerie vzhledů offline klávesnice Tomovnice pro Android.
 
-- Náhledy se kreslí přímo ze sdílecího kódu `NICE1-…` (starší `TOMO1-…` a `FAZT1-…` se berou taky) (barvy, písma, obrysy, nápovědy).
+- Náhledy se kreslí přímo ze sdílecího kódu `NICE1-…` (starší `TOMO1-…` a `FAZT1-…` se samy převedou na `NICE1-…`) (barvy, písma, obrysy, nápovědy).
 - Ukázka psaní tahem se stopou a efektem po tahu podle daného vzhledu. Jde o přiblížení, ne o přesnou kopii aplikace. Umí i stopu Random linka, úspěšné slovo All Stars a navázání ocasu na další tah.
 - Připravené styly: Black&white, No way!, We cute, Go for it!, Night, Easy.
 - Účet bez e-mailu, hvězdičky, vlastní příspěvky, veřejné profily autorů.
